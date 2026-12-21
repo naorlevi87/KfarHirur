@@ -1,34 +1,33 @@
 // src/features/timeline/TimelineFeature.jsx
 // Root timeline component. Owns pan/zoom state and orchestrates canvas + preview.
 // Zoom is continuous — items filter by ITEM_GRADE_CONFIG[item.grade].minScale vs currentScale.
-// Preview center (not node) is panned to viewport center on node tap.
+// Teasers stay beside their node as the user pans or zooms.
 
-import { useEffect, useState, useCallback } from 'react';
-import { animate, AnimatePresence, useMotionValue } from 'framer-motion';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useState, useLayoutEffect, useRef, useCallback } from 'react';
+import { animate, useMotionValue } from 'motion/react';
+import { useNavigate, useLocation, useOutletContext } from 'react-router-dom';
 import { useAppContext } from '../../app/appState/useAppContext.js';
 import {
   ZOOM_MIN, ZOOM_MAX, ZOOM_STEP,
   PATH_BBOX,
-  PREVIEW_OFFSET_Y,
-  PREVIEW_OFFSET_X,
   ITEM_GRADE_CONFIG,
 } from './timelineData.js';
 
 import { resolveTimelineUIContent } from './resolveTimelineUIContent.js';
-import { clampPan, assignLabelFlips } from './timelineUtils.js';
-import { getPathProgress } from './timelinePath.js';
+import { sampleSpine } from './timelinePath.js';
+import { clampPan, layoutTimelineLabels, spaceTimelinePoints } from './timelineUtils.js';
+
 import { useTimelineItems } from '../../data/timeline/useTimelineItems.js';
 import { TimelineCanvas } from './TimelineCanvas.jsx';
 import { TimelineRoad } from './TimelineRoad.jsx';
 import { TimelineNode } from './TimelineNode.jsx';
+import { TimelineTeaser } from './TimelineTeaser.jsx';
 import { TimelinePreview } from './TimelinePreview.jsx';
 import './TimelineFeature.css';
 
+const spine = sampleSpine(1200);
 const SPRING        = { type: 'spring', stiffness: 200, damping: 30 };
-const SPRING_ENTER  = { type: 'spring', stiffness: 120, damping: 22 };
-const ENTRY_SCALE   = 0.07; // starting zoom for entrance animation
-const PATH_PADDING  = 0.10; // fraction of viewport to leave as breathing room around path
+const PATH_PADDING  = 0.19; // fraction of viewport to leave as breathing room around path
 
 // Fit the path bounding box into the viewport with padding.
 // Returns { scale, x, y } — the scale and pan that show the full path.
@@ -49,6 +48,7 @@ function fitPathView(vpW, vpH) {
 }
 
 export function TimelineFeature({ initialSlug = null }) {
+  const { pauseArt } = useOutletContext();
   const { locale, mode } = useAppContext();
   const ui = resolveTimelineUIContent(locale);
   const navigate  = useNavigate();
@@ -61,82 +61,60 @@ export function TimelineFeature({ initialSlug = null }) {
 
   // currentScale drives visible-item filter — updated when worldScale changes
   const [currentScale, setCurrentScale] = useState(ZOOM_MIN);
-  const [previewId,    setPreviewId]    = useState(null);
-  const [expanded,     setExpanded]     = useState(false);
-  // Initialised synchronously so the first render already knows whether to animate.
-  // sessionStorage check here prevents a visible flash before useEffect runs.
-  const [isEntering, setIsEntering] = useState(
-    () => !sessionStorage.getItem('tl-pan')
-  );
-
-  // Initial pan — restore saved position (back from item page, no animation)
-  // or entrance animation: start zoomed way out, spring into fit view.
-  useEffect(() => {
-    const vpW   = window.innerWidth;
-    const vpH   = window.innerHeight;
-    const saved = sessionStorage.getItem('tl-pan');
-    if (saved) {
-      sessionStorage.removeItem('tl-pan');
-      const { x, y, scale } = JSON.parse(saved);
+  const [selection, setPreviewId] = useState(null);
+  const expandedItem = initialSlug ? items.find(i => i.slug === initialSlug) : null;
+  const expanded = Boolean(expandedItem);
+  const previewId = expandedItem?.id ?? selection;
+  const returnFocus = useRef(null);
+  // The map stays mounted while the location changes. Keep camera and reader independent.
+  const [opening, setOpening] = useState(null);
+  const mapRef = useRef(null);
+  const anchorItem = items.find(i => i.slug === initialSlug) ?? items[0];
+  const anchorRef = useRef(anchorItem);
+  useLayoutEffect(() => { anchorRef.current = anchorItem; }, [anchorItem]);
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    function fit() {
+      const {scale,x,y} = fitPathView(map.clientWidth, map.clientHeight);
+      worldScale.set(scale);
       worldX.set(x);
       worldY.set(y);
-      worldScale.set(scale);
-      setCurrentScale(scale);    // eslint-disable-line react-hooks/set-state-in-effect
-      setIsEntering(false);       
-    } else {
-      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const { scale: fitScale, x: fitX, y: fitY } = fitPathView(vpW, vpH);
-
-      if (prefersReduced) {
-        worldX.set(fitX);
-        worldY.set(fitY);
-        worldScale.set(fitScale);
-        setCurrentScale(fitScale);  
-        setIsEntering(false);       
-      } else {
-        // Entrance: snap to entry scale, then spring into fit view.
-        const entryX = (vpW - PATH_BBOX.minX) / 2;
-        const entryY = (vpH - PATH_BBOX.minY) / 2;
-        worldX.set(entryX);
-        worldY.set(entryY);
-        worldScale.set(ENTRY_SCALE);
-        setCurrentScale(ENTRY_SCALE);  
-        animate(worldScale, fitScale, SPRING_ENTER);
-        animate(worldX,     fitX,     SPRING_ENTER);
-        animate(worldY,     fitY,     SPRING_ENTER);
-        setIsEntering(true);  
-        // Clear entering flag after animation completes so nodes become interactive.
-        // 1800 = DRAW_DURATION, 200 = NODE_APPEAR_DUR, 200 = buffer
-        setTimeout(() => setIsEntering(false), 1800 + 200 + 200);
-      }
+      setCurrentScale(scale);
     }
-  }, [worldX, worldY, worldScale]);
+    fit();
+    let width = map.clientWidth, height = map.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const dw = map.clientWidth - width, dh = map.clientHeight - height;
+      if (!dw && !dh) return;
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const adjust = (offset, size, delta, coordinate) => {
+        const value = offset.get() + delta / 2;
+        const point = coordinate * worldScale.get() + value;
+        const oldPoint = point - delta / 2;
+        if (oldPoint < 0 || oldPoint > size - delta) return value;
+        // Keep the anchor at its relative position across orientation changes.
+        return value + oldPoint * size / (size-delta) - point;
+      };
+      worldX.set(adjust(worldX,map.clientWidth,dw,anchor.x));
+      worldY.set(adjust(worldY,map.clientHeight,dh,anchor.y));
+      width = map.clientWidth;
+      height = map.clientHeight;
+    });
+    observer.observe(map);
+    return () => observer.disconnect();
+  }, [worldX,worldY,worldScale,loading,error]);
 
-  function savePosition() {
-    sessionStorage.setItem('tl-pan', JSON.stringify({
-      x:     worldX.get(),
-      y:     worldY.get(),
-      scale: worldScale.get(),
-    }));
-  }
-
-  // Reset when URL returns to /timeline (menu nav) — runs only on slug change.
-  useEffect(() => {
-    if (!initialSlug) {
-      setPreviewId(null); // eslint-disable-line react-hooks/set-state-in-effect
-      setExpanded(false);
+  const focusNode = () => mapRef.current?.querySelector('.tl-node[aria-expanded=true]')?.focus({preventScroll:true});
+  useLayoutEffect(() => {
+    if (loading || error) return;
+    if (initialSlug && !expanded) navigate('/timeline', {replace:true});
+    if (!initialSlug && returnFocus.current) {
+      returnFocus.current.focus({preventScroll:true});
+      returnFocus.current = null;
     }
-  }, [initialSlug]);
-
-  // Auto-open expanded view when arriving directly at /timeline/:slug.
-  useEffect(() => {
-    if (!initialSlug || !items.length || expanded) return;
-    const item = items.find(i => i.slug === initialSlug);
-    if (item) {
-      setPreviewId(item.id); // eslint-disable-line react-hooks/set-state-in-effect
-      setExpanded(true);
-    }
-  }, [initialSlug, items]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initialSlug, loading, error, expanded, navigate]);
 
   // Subscribe to worldScale but only re-render when scale crosses a visibility threshold.
   // Prevents 60fps React re-renders during animated zoom.
@@ -150,11 +128,9 @@ export function TimelineFeature({ initialSlug = null }) {
     }
 
     return worldScale.on('change', s => {
-      if (crossed(lastScale, s)) {
+      if (crossed(lastScale, s) || Math.abs(Math.log(s / lastScale)) > .07) {
         lastScale = s;
         setCurrentScale(s);
-      } else {
-        lastScale = s;
       }
     });
   }, [worldScale]);
@@ -174,140 +150,128 @@ export function TimelineFeature({ initialSlug = null }) {
       newScale,
     );
 
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      worldScale.set(newScale);worldX.set(newX);worldY.set(newY);
+      return;
+    }
     animate(worldScale, newScale, SPRING);
     animate(worldX,     newX,     SPRING);
     animate(worldY,     newY,     SPRING);
   }, [worldX, worldY, worldScale]);
 
-  function handleZoomIn() {
-    const vpW = window.innerWidth;
-    const vpH = window.innerHeight;
-    handleZoom(Math.min(ZOOM_MAX, worldScale.get() * ZOOM_STEP), vpW / 2, vpH / 2);
+  function zoomBy(factor) {
+    const selected = items.find(i => i.id === previewId) ?? (items.length === 1 ? items[0] : null);
+    const map = mapRef.current;
+    const scale = worldScale.get();
+    const x = selected ? worldX.get() + scale * selected.x : map.clientWidth / 2;
+    const y = selected ? worldY.get() + scale * selected.y : map.clientHeight / 2;
+    handleZoom(Math.max(ZOOM_MIN,Math.min(ZOOM_MAX, scale * factor)), x, y);
   }
 
-  function handleZoomOut() {
-    const vpW = window.innerWidth;
-    const vpH = window.innerHeight;
-    handleZoom(Math.max(ZOOM_MIN, worldScale.get() / ZOOM_STEP), vpW / 2, vpH / 2);
+  function resetMap() {
+    const map = mapRef.current;
+    const {x,y,scale} = fitPathView(map.clientWidth,map.clientHeight);
+    worldX.jump(x);worldY.jump(y);worldScale.jump(scale);setCurrentScale(scale);
+    setPreviewId(null);
   }
 
-  // ── Node tap ────────────────────────────────────────────────────────────────
-  // When tapping a node, zoom just enough to reveal the next grade's items.
-  // Grade N items become visible at ITEM_GRADE_CONFIG[N].minScale.
-  // Tapping a grade-G item zooms to the minScale of grade G+1 (if it exists).
-  // Highest grade — just pan.
-  function handleNodeTap(item) {
-    const vpW      = window.innerWidth;
-    const vpH      = window.innerHeight;
-    const currentS = worldScale.get();
-    const grade    = item.grade ?? 1;
-
-    // The minScale that must be crossed to reveal the next grade
-    const nextGradeConf = ITEM_GRADE_CONFIG[grade + 1];
-    const nextReveal    = nextGradeConf ? nextGradeConf.minScale : null;
-
-    const shouldZoom = nextReveal !== null && currentS < nextReveal;
-    // Zoom to at least nextReveal so the next grade actually appears
-    const newScale = shouldZoom
-      ? Math.min(ZOOM_MAX, Math.max(nextReveal, currentS * ZOOM_STEP))
-      : currentS;
-
-    const previewWorldX = item.x - PREVIEW_OFFSET_X / newScale;
-    const previewWorldY = item.y - PREVIEW_OFFSET_Y / newScale;
-    const { x: clampedX, y: clampedY } = clampPan(
-      vpW / 2 - previewWorldX * newScale,
-      vpH / 2 - previewWorldY * newScale,
-      newScale,
-    );
-
-    if (shouldZoom) animate(worldScale, newScale, SPRING);
-    animate(worldX, clampedX, SPRING);
-    animate(worldY, clampedY, SPRING);
-
+  function handleNodeTap(item, keyboard = false) {
+    worldScale.stop(); worldX.stop(); worldY.stop();
     setPreviewId(item.id);
-    setExpanded(false);
+    if (keyboard) requestAnimationFrame(() => document.getElementById('tl-teaser-more')?.focus());
   }
 
   function handleExpand() {
     if (!previewItem) return;
-    savePosition();
-    setExpanded(true);
-    // Push — not replace — so Back closes the panel and returns to /timeline,
-    // and a second Back exits to wherever the user came from.
-    navigate(`/timeline/${previewItem.slug}`, { state: locationState });
+    returnFocus.current = mapRef.current.querySelector('.tl-node[aria-expanded=true]');
+    setPreviewId(null);
+    setOpening(document.querySelector('.tl-teaser')?.getBoundingClientRect());
+    navigate(`/timeline/${previewItem.slug}`, { state: {...locationState, fromMap:true} });
   }
 
   function handleClose() {
-    setPreviewId(null);
-    setExpanded(false);
-    navigate('/timeline', { state: locationState, replace: true });
+    if (expanded) {
+      if (locationState?.fromMap) navigate(-1);
+      else navigate('/timeline', {replace:true});
+    } else {
+      setPreviewId(null);
+      focusNode();
+    }
   }
 
-  // Clicking the canvas closes small preview only (backdrop handles expanded close)
-  function handleBgClick() {
-    if (previewId && !expanded) setPreviewId(null);
-  }
+  useEffect(() => {
+    if (!previewId || expanded) return;
+    function closeOnOutsideClick(event) {
+      if (!event.target.closest('.tl-teaser, .tl-node, .tl-nearby, .tl-zoom-btns, .cs-toggle')) setPreviewId(null);
+    }
+    document.addEventListener('click', closeOnOutsideClick, true);
+    return () => document.removeEventListener('click', closeOnOutsideClick, true);
+  }, [previewId, expanded]);
 
-  const visibleItems = items.filter(item => {
+  const visibleItems = spaceTimelinePoints(items.filter(item => {
     const conf = ITEM_GRADE_CONFIG[item.grade ?? 1] ?? ITEM_GRADE_CONFIG[1];
     return conf.minScale <= currentScale;
-  });
-  const labelFlips   = assignLabelFlips(visibleItems, currentScale);
-  const previewItem  = previewId ? (items.find(i => i.id === previewId) ?? null) : null;
+  }), currentScale, spine);
+  const layouts = layoutTimelineLabels(visibleItems, currentScale, ITEM_GRADE_CONFIG);
+  const crowded = visibleItems.filter(item => {const l=layouts.get(item.id); return l.near || !l.visible;});
+  const previewItem = expandedItem ?? visibleItems.find(i => i.id === previewId);
 
   if (loading) return <div className="tl-feature tl-feature--loading" data-mode={mode} />;
   if (error)   return <div className="tl-feature tl-feature--error"   data-mode={mode} />;
 
   return (
-    <div className="tl-feature" data-mode={mode}>
-      <TimelineCanvas
+    <div ref={mapRef} className="tl-feature" data-mode={mode}>
+      {!expanded && <h1 className="map-heading">ציר הזמן</h1>}
+      <TimelineCanvas inactive={expanded}
         worldX={worldX}
         worldY={worldY}
         worldScale={worldScale}
-        onBgClick={handleBgClick}
         onZoom={handleZoom}
       >
-        <TimelineRoad worldScale={worldScale} isEntering={isEntering} />
+        <TimelineRoad worldScale={worldScale} paused={pauseArt} />
         {visibleItems.map(item => (
           <TimelineNode
             key={item.id}
             item={item}
             worldScale={worldScale}
-            labelFlip={labelFlips.get(item.id) ?? false}
+            worldX={worldX}
+            labelLayout={layouts.get(item.id)}
             onTap={handleNodeTap}
-            isEntering={isEntering}
-            pathProgress={getPathProgress(item.date ?? '2020-01')}
+            selected={previewId === item.id}
           />
         ))}
       </TimelineCanvas>
 
-      <AnimatePresence>
-        {previewItem && (
+      {previewItem && !expanded && (
+        <TimelineTeaser key={previewItem.id} item={previewItem} items={visibleItems} worldX={worldX} worldY={worldY}
+          worldScale={worldScale} onExpand={handleExpand} onClose={handleClose} />
+      )}
+        {previewItem && expanded && (
           <TimelinePreview
             key={previewItem.id}
             item={previewItem}
-            expanded={expanded}
-            onExpand={handleExpand}
+            origin={opening}
             onClose={handleClose}
             ui={ui.preview}
           />
         )}
-      </AnimatePresence>
 
+      {!expanded && crowded.length > 0 && <details className="tl-nearby" data-art-ignore><summary>רגעים קרובים · {crowded.length}</summary><div>{crowded.map(item=><button key={item.id} onClick={e=>{e.currentTarget.closest('details').open=false;handleNodeTap(item);}}>{item.content.title}</button>)}</div></details>}
       {!expanded && (
         <div className="tl-zoom-btns" aria-label="פקדי זום">
           <button
             className="tl-zoom-btn"
-            onClick={handleZoomIn}
+            onClick={() => zoomBy(ZOOM_STEP)}
             aria-label={ui.zoomIn}
             disabled={currentScale >= ZOOM_MAX}
           >+</button>
           <button
             className="tl-zoom-btn"
-            onClick={handleZoomOut}
+            onClick={() => zoomBy(1/ZOOM_STEP)}
             aria-label={ui.zoomOut}
             disabled={currentScale <= ZOOM_MIN}
           >−</button>
+          <button className="tl-zoom-btn" type="button" aria-label="חזרה למבט המלא" onClick={resetMap}>↺</button>
         </div>
       )}
 

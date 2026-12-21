@@ -4,7 +4,7 @@
 // A slow phase drift makes the thick/thin spots migrate over time.
 // All path updates are imperative (direct setAttribute) — no React state, no re-renders.
 
-import { useRef, useEffect } from 'react';
+import { useRef, useLayoutEffect } from 'react';
 import { sampleSpine, buildPathString } from './timelinePath.js';
 import { ZOOM_MIN } from './timelineData.js';
 
@@ -57,7 +57,7 @@ function buildFilledPath(factor, phase, worldScale) {
 // Reusable path string for the mask (static path — only stroke-dashoffset animates)
 const MASK_PATH_D = buildPathString();
 
-export function TimelineRoad({ worldScale, isEntering }) {
+export function TimelineRoad({ worldScale, isEntering, paused }) {
   // One ref per layer — direct DOM updates bypass React for 60fps animation
   const layerRefs = [useRef(null), useRef(null), useRef(null)];
   const maskRef   = useRef(null);
@@ -75,7 +75,7 @@ export function TimelineRoad({ worldScale, isEntering }) {
   }
 
   // Phase drift (slow temporal movement) + worldScale subscription
-  useEffect(() => {
+  useLayoutEffect(() => {
     let raf;
 
     // Subscribe to zoom changes — rebuild geometry when scale changes
@@ -88,21 +88,21 @@ export function TimelineRoad({ worldScale, isEntering }) {
     function tick() {
       phaseRef.current += 0.0004;
       updateLayers(worldScaleRef.current, phaseRef.current);
-      raf = requestAnimationFrame(tick);
+      if (!paused && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(tick);
     }
 
     // Initial render
     updateLayers(worldScaleRef.current, phaseRef.current);
-    raf = requestAnimationFrame(tick);
+    if (!paused && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(raf);
       unsub();
     };
-  }, [worldScale]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [worldScale, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Entry draw animation — animates the mask path's strokeDashoffset
-  useEffect(() => {
+  useLayoutEffect(() => {
     const path = maskRef.current;
     if (!path) return;
 
@@ -151,11 +151,15 @@ export function TimelineRoad({ worldScale, isEntering }) {
           <path
             key={i}
             ref={layerRefs[i]}
+            className="tl-road-layer"
             fill="var(--road)"
             fillOpacity={opacity}
             stroke="none"
           />
         ))}
+        <path className="tl-road-spark" d={MASK_PATH_D} pathLength="100"
+          fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+          vectorEffect="non-scaling-stroke" strokeDasharray="7 93" aria-hidden="true" />
       </g>
     </g>
   );

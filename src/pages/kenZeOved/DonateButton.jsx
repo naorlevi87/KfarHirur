@@ -40,7 +40,7 @@ export function DonateButton({ href, label, ariaLabel }) {
       whileTap={{ scale: 0.97 }}
       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
     >
-      {label}
+      <span className="art-button-label">{label}</span>
     </motion.a>
   );
 }

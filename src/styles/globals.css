@@ -28,6 +28,15 @@ body {
 
 /* --- Global theme tokens on .main-layout — Naor default / Shay override --- */
 .main-layout {
+  /* DEV-001 editorial palette */
+  --hp-bg: #21175f;
+  --hp-panel: #37249a;
+  --hp-ink: #f1eaff;
+  --hp-contrast: #cdc0ff;
+  --hp-hit: #ab96ff;
+  --hp-heavy: #17113d;
+  --hp-border: #ffffff55;
+
   /* naor: white base, strong indigo-violet radials from corners + top */
   --page-bg: #f5f5ff;
   --page-bg-secondary: #edeeff;
@@ -101,6 +110,15 @@ body {
 }
 
 .main-layout[data-consciousness-mode="shay"] {
+  /* DEV-001 editorial palette */
+  --hp-bg: #8d281c;
+  --hp-panel: #b83a1f;
+  --hp-ink: #ffebd2;
+  --hp-contrast: #ffd1ac;
+  --hp-hit: #ffac62;
+  --hp-heavy: #501910;
+  --hp-border: #ffe6c966;
+
   /* shay: fire energy — vivid radials, deeper warm base */
   --page-bg: #ffeedd;
   --page-bg-secondary: #ffd8b8;

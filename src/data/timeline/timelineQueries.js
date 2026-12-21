@@ -42,6 +42,7 @@ export async function fetchTimelineItems() {
     .from('timeline_items')
     .select(ITEM_FIELDS)
     .eq('status', 'published')
+    .not('slug', 'like', 'placeholder-%')
     .order('date', { ascending: true });
 
   if (error) throw error;
@@ -55,6 +56,7 @@ export async function fetchTimelineItemBySlug(slug) {
     .select(ITEM_FIELDS)
     .eq('slug', slug)
     .eq('status', 'published')
+    .not('slug', 'like', 'placeholder-%')
     .single();
 
   if (error) throw error;

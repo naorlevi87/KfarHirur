@@ -1,11 +1,11 @@
 // src/pages/home/HomeCarousel.jsx
 // Swiper carousel. Landscape images fill (cover). Portrait images show fully (contain + bg sides).
 
-import { useState } from 'react';
-import { Autoplay, Navigation, Pagination } from 'swiper/modules';
+import { useEffect, useState } from 'react';
+import { EffectFade, Autoplay, Pagination, A11y, Keyboard } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
-import 'swiper/css/navigation';
+import 'swiper/css/effect-fade';
 import 'swiper/css/pagination';
 import './HomeCarousel.css';
 
@@ -26,20 +26,41 @@ function CarouselImage({ src, alt }) {
 }
 
 export function HomeCarousel({ images, altPrefix = '' }) {
+  const [swiper, setSwiper] = useState(null);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!swiper || swiper.destroyed) return;
+    const root = swiper.el?.closest('.main-layout--art');
+    if (!root) return;
+    const pause = () => swiper.autoplay?.pause();
+    const resume = () => { if (swiper.autoplay?.running) swiper.autoplay.resume(); };
+    root.addEventListener('art-transition-start', pause);
+    root.addEventListener('art-transition-end', resume);
+    return () => {
+      root.removeEventListener('art-transition-start', pause);
+      root.removeEventListener('art-transition-end', resume);
+    };
+  }, [swiper]);
   if (!images?.length) return null;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const single = images.length === 1;
 
   return (
+    <div className="photo-sequence" data-art-ignore>
     <Swiper
-      modules={[Autoplay, Navigation, Pagination]}
-      autoplay={single ? false : { delay: 4000, disableOnInteraction: false, pauseOnMouseEnter: true }}
-      navigation={!single}
+      a11y={{ paginationBulletMessage: 'מעבר לתמונה {{index}}', slideLabelMessage: '{{index}} מתוך {{slidesLength}}' }}
+      role="region"
+      onSwiper={setSwiper}
+      effect="fade" fadeEffect={{crossFade:false}}
+      modules={[EffectFade,Autoplay, Pagination, A11y, Keyboard]}
+      autoplay={single || reduced ? false : { delay: 4000, disableOnInteraction: false, pauseOnMouseEnter: true }}
+      keyboard={{ enabled: !single, onlyInViewport: true }}
       pagination={single ? false : { clickable: true }}
       loop={!single}
       grabCursor={true}
       slidesPerView={1}
-      speed={450}
+      speed={reduced ? 0 : 550}
       className="hp-carousel"
       aria-label={altPrefix ? `תמונות — ${altPrefix}` : 'תמונות'}
     >
@@ -52,5 +73,14 @@ export function HomeCarousel({ images, altPrefix = '' }) {
         </SwiperSlide>
       ))}
     </Swiper>
+    {!single && !reduced && <button type="button" className="photo-pause"
+      aria-label={paused ? 'המשך החלפת התמונות' : 'עצירת החלפת התמונות'}
+      onClick={() => {
+        if (!swiper || swiper.destroyed) return;
+        if (paused) swiper.autoplay.start();
+        else swiper.autoplay.stop();
+        setPaused(!paused);
+      }}><span aria-hidden="true">{paused ? '▶' : '❚❚'}</span></button>}
+    </div>
   );
 }

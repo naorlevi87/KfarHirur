@@ -1,0 +1,68 @@
+// The animation reads the rendered scene, not the page's component names.
+// Only the narrator, artwork and SVG map camera have special choreography.
+const CONTROL='button,a[href],input,select,textarea,[role="button"],[role="switch"]';
+const SKIP='[data-art-ignore],[hidden],[inert],[aria-hidden="true"],.art-copy-fragments,.art-foreground-letter,.cs-block';
+const MEDIA='img,video,iframe,canvas,svg,object';
+
+export function isControl(el){return el.matches(CONTROL);}
+function directText(el){return Array.from(el.childNodes).some(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());}
+export function sceneVisible(el,bounds){
+  const r=el.getBoundingClientRect();
+  if(!(r.width>0&&r.height>0&&r.right>bounds.left&&r.left<bounds.right&&r.bottom>bounds.top&&r.top<bounds.bottom))return false;
+  const s=getComputedStyle(el);
+  return s.visibility!=='hidden'&&s.display!=='none';
+}
+export function sceneText(scope,bounds){
+  // A group is an actual rendered text owner, with no nested text groups.
+  // Plain labels and new controls work without an animation-specific class.
+  const result=[];
+  const owners=new Set();
+  const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
+  let node;
+  while((node=walker.nextNode()))if(node.textContent.trim()&&node.parentElement)owners.add(node.parentElement);
+  for(const el of owners){
+    if(el.namespaceURI!=='http://www.w3.org/1999/xhtml'||el.closest(SKIP)||el.closest('script,style,textarea,select')||!directText(el))continue;
+    if(Array.from(el.children).some(child=>child.textContent.trim()&&!child.matches('svg')))continue;
+    if(sceneVisible(el,bounds))result.push(el);
+  }
+  return result;
+}
+export function sceneControls(scope,bounds){
+  return Array.from(scope.querySelectorAll(CONTROL)).filter(el=>!el.closest(SKIP)&&sceneVisible(el,bounds));
+}
+export function sceneLabels(root,bounds){
+  return [...new Set([...sceneText(root,bounds),...sceneControls(root,bounds)])];
+}
+export function sceneLayout(root,scroll){
+  if(!scroll)return {play:()=>[]};
+  const bounds=scroll.getBoundingClientRect();
+  const elements=new Set([...sceneLabels(scroll,bounds),...Array.from(scroll.querySelectorAll(MEDIA)).filter(el=>!el.closest('.tl-feature')&&sceneVisible(el,bounds))]);
+  const snapshots=new Map();
+  for(const el of elements){
+    if(!el.closest('.tl-feature')&&!el.closest('.tl-preview'))snapshots.set(el,el.getBoundingClientRect());
+  }
+  const anchor=[...snapshots].filter(([,r])=>r.bottom>bounds.top+12&&r.top<bounds.top+180&&r.height>15)
+    .sort((a,b)=>Math.abs(a[1].top-bounds.top)-Math.abs(b[1].top-bounds.top))[0];
+  return {
+    preserveScroll(){
+      if(!anchor||scroll.scrollTop<30||!anchor[0].isConnected)return;
+      const delta=anchor[0].getBoundingClientRect().top-anchor[1].top;
+      if(Math.abs(delta)>1&&Math.abs(delta)<bounds.height)scroll.scrollTop+=delta;
+    },
+    play(excluded){
+      const animations=[];
+      for(const [el,before] of snapshots){
+        if(!el.isConnected||excluded?.has(el)||el.closest('[data-art-fragmented]'))continue;
+        // Avoid moving descendants twice. A control already carries its text.
+        if(el.closest(CONTROL)&&!isControl(el))continue;
+        if(el.parentElement?.closest('svg'))continue;
+        const after=el.getBoundingClientRect();
+        const dx=before.left-after.left,dy=before.top-after.top;
+        if(Math.abs(dx)<1&&Math.abs(dy)<1)continue;
+        if(Math.abs(dx)>bounds.width||Math.abs(dy)>bounds.height)continue;
+        animations.push(el.animate([{translate:dx+'px '+dy+'px'},{translate:'0px 0px'}],{duration:700,easing:'cubic-bezier(.22,.7,.3,1)'}));
+      }
+      return animations;
+    }
+  };
+}

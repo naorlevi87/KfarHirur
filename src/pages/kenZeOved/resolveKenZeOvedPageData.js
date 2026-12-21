@@ -11,13 +11,6 @@ import { buildDbOverlay } from '../../data/pageContent/resolvePageContent.js';
 const CONFIG = {
   donateUrl: 'https://pay.grow.link/668e556e129d64d2d124e380300a1133-MzIyODgxNw',
   visitUrl:  'https://ontopo.com/he/il/page/jozveloz?source=kfarhirur',
-  progress: {
-    raisedAmount:   0,      // ← update manually when raising
-    goalA:          180000,
-    goalB:          340000,
-    goalC:          520000,
-    currencySymbol: '₪',
-  },
 };
 
 export function useKenZeOvedPageData() {
@@ -47,7 +40,6 @@ export function useKenZeOvedPageData() {
       donateAriaLabel: db.cta?.donateLabel ?? '',
       visitAriaLabel:  db.cta?.visitLabel  ?? '',
     },
-    progress:     { ...CONFIG.progress, ...(db.progress ?? {}) },
     videoShort:   db.videoShort   ?? null,
     videoLong:    db.videoLong    ?? null,
     longText:     db.longText     ?? {},

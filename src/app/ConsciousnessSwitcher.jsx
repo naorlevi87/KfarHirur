@@ -3,12 +3,13 @@
 // .cs-block: [שי label]  [.cs-toggle-wrap]  [נאור label]  — row, labels flank the toggle-wrap.
 // .cs-toggle-wrap: flex column containing toggle + sublabel — sublabel centers under the toggle only, not the full row.
 
+
 import '../styles/app/ConsciousnessSwitcher.css';
 import { resolveSiteShellContent } from './resolveSiteShellContent.js';
 import { getText } from '../utils/content/getText.js';
 import { useAppContext } from './appState/useAppContext.js';
 
-export function ConsciousnessSwitcher() {
+export function ConsciousnessSwitcher({ onChangeMode, artTheme = false }) {
   const { locale, mode, setMode } = useAppContext();
   const content = resolveSiteShellContent(locale).consciousness ?? {};
 
@@ -28,10 +29,20 @@ export function ConsciousnessSwitcher() {
           className="cs-toggle"
           role="switch"
           aria-checked={isShay}
-          aria-label={getText(content, 'label')}
-          onClick={toggle}
+          aria-label={artTheme ? `${getText(content, 'label')} — ${getText(content, isShay ? 'optionShay' : 'optionNaor')}` : getText(content, 'label')}
+          onClick={onChangeMode ?? toggle}
         >
-          <span className="cs-knob" />
+          {artTheme ? (
+            <>
+              <span className="name-slot">{['naor','shay'].map(displayed => <span key={displayed} dir={locale === 'he' ? 'rtl' : 'ltr'} className={`cs-art-name cs-art-name--${displayed}`} aria-hidden="true">
+                {Array.from(getText(content, displayed==='shay' ? 'optionShay' : 'optionNaor')).map((letter, index) => <span className="cs-art-letter" key={index}>{letter}</span>)}
+              </span>)}</span>
+              <span className="cs-art-swatches" aria-hidden="true">
+                <span className="cs-art-option cs-art-option--shay"><span className="cs-art-dot" /></span>
+                <span className="cs-art-option cs-art-option--naor"><span className="cs-art-dot" /></span>
+              </span>
+            </>
+          ) : <span className="cs-knob" />}
         </button>
         <span className="cs-sublabel">{getText(content, 'label')}</span>
       </div>

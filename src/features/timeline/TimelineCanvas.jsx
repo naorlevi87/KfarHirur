@@ -5,11 +5,11 @@
 // Pan is clamped so the canvas never fully leaves the viewport.
 
 import { useRef, useCallback, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { CANVAS_W, CANVAS_H, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP } from './timelineData.js';
 import { clampPan } from './timelineUtils.js';
 
-export function TimelineCanvas({ worldX, worldY, worldScale, children, onBgClick, onZoom }) {
+export function TimelineCanvas({ worldX, worldY, worldScale, children, inactive, onBgClick, onZoom }) {
   const containerRef = useRef(null);
   const pinchRef     = useRef(null); // { dist, scale, wx, wy, originX, originY }
   const pointerDrag  = useRef(null); // { px, py, wx, wy }
@@ -47,20 +47,19 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, onBgClick
     e.preventDefault();
     const delta    = e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
     const newScale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, worldScale.get() * delta));
-    onZoom(newScale, e.clientX, e.clientY);
+    const bounds = containerRef.current.getBoundingClientRect();
+    onZoom(newScale, e.clientX - bounds.left, e.clientY - bounds.top);
   }, [worldScale, onZoom]);
 
   // ── Touch: single-finger pan + two-finger pinch ────────────────────────────
   // touchmove registered non-passive to allow preventDefault on pinch.
   const handleTouchStart = useCallback((e) => {
-    // Close preview immediately on touch — don't wait for touchend.
-    if (!e.target.closest('[data-id]')) onBgClick();
     if (e.touches.length === 2) {
       touchPan.current = null;
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const originX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-      const originY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const originY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - containerRef.current.getBoundingClientRect().top;
       // Snapshot the full state at pinch start — all frame calculations are relative to this.
       pinchRef.current = {
         dist:    Math.sqrt(dx * dx + dy * dy),
@@ -77,7 +76,7 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, onBgClick
         wx: worldX.get(), wy: worldY.get(),
       };
     }
-  }, [worldX, worldY, worldScale, onBgClick]);
+  }, [worldX, worldY, worldScale]);
 
   const handleTouchMove = useCallback((e) => {
     if (e.touches.length === 2 && pinchRef.current) {
@@ -91,7 +90,7 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, onBgClick
 
       // Current midpoint — fingers may have translated as well as scaled.
       const newOriginX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-      const newOriginY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const newOriginY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - containerRef.current.getBoundingClientRect().top;
 
       // World point that was under the initial pinch center — stays fixed.
       const worldPtX = (initOriginX - initWx) / initScale;
@@ -111,7 +110,7 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, onBgClick
     } else if (e.touches.length === 1 && touchPan.current) {
       const s = worldScale.get();
       // At zoom-out (s<1) keep 1:1 feel; at zoom-in (s>1) scale up so content keeps up with finger.
-      const speed = Math.max(1, s);
+      const speed = 1;
       const { x, y } = clampPan(
         touchPan.current.wx + (e.touches[0].clientX - touchPan.current.px) * speed,
         touchPan.current.wy + (e.touches[0].clientY - touchPan.current.py) * speed,
@@ -145,12 +144,14 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, onBgClick
   return (
     <div
       ref={containerRef}
+      inert={inactive}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
     >
+
       <motion.div
         className="tl-canvas"
         style={{
@@ -165,7 +166,7 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, onBgClick
           left: 0,
         }}
       >
-        <svg
+        <svg role="group" aria-label="רגעים בציר הזמן"
           width={CANVAS_W}
           height={CANVAS_H}
           viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}

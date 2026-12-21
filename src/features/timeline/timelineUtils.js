@@ -17,13 +17,13 @@ const PAN_GUARD = 0.7;
  */
 export function clampPan(x, y, scale) {
   const vpW    = window.innerWidth;
-  const vpH    = window.innerHeight;
-  const guardX = vpW * PAN_GUARD;
-  const guardY = vpH * PAN_GUARD;
-  return {
-    x: Math.min(vpW - guardX, Math.max(guardX - CANVAS_W * scale, x)),
-    y: Math.min(vpH - guardY, Math.max(guardY - CANVAS_H * scale, y)),
+  const vpH = document.querySelector('.tl-feature')?.clientHeight ?? window.innerHeight;
+  // Permit centering a point near either end, even when the whole world fits on screen.
+  const bound = (value,viewport,size) => {
+    const guard = Math.min(viewport * PAN_GUARD, size * scale / 2, viewport * .42);
+    return Math.min(viewport-guard,Math.max(guard-size*scale,value));
   };
+  return {x:bound(x,vpW,CANVAS_W),y:bound(y,vpH,CANVAS_H)};
 }
 
 // Approximate geometric center of the bezier path in canvas coords.
@@ -104,4 +104,62 @@ export function assignLabelFlips(items, scale) {
   }
 
   return flips;
+}
+
+// Screen-space placement. Keep all points; choose unobstructed text slots first.
+// If a label cannot fit, the point remains focusable and available in the nearby list.
+export function layoutTimelineLabels(items, scale, config) {
+  const points = items.map(item => ({item, x:item.x*scale, y:item.y*scale,
+    r:config[item.grade]?.nodeR ?? 6.5, size:config[item.grade]?.labelSize ?? 13.5}));
+  const placed = [];
+  const result = new Map();
+  const intersects = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  for (const point of [...points].sort((a,b)=>(a.item.grade??1)-(b.item.grade??1))) {
+    const {item,x,y,r,size}=point;
+    const {nx,ny}=getOutwardNormal(item.x,item.y,item.tx,item.ty);
+    const preferred=nx>=0?1:-1;
+    const width=Math.max(14,estimateLabelBox(item.content.title??'',size).w*1.12);
+    const height=size*1.35;
+    let slot=null;
+    for (const shift of [0,-18,18,-34,34,-50,50]) {
+      for (const side of [preferred,-preferred]) {
+        const dx=side*(r+5),dy=(side===preferred?ny:-ny)*11+shift;
+        const left=x+dx+(side<0?-width:0);
+        const rect={left:left-3,right:left+width+3,top:y+dy-height/2-2,bottom:y+dy+height/2+2};
+        if (placed.some(b=>intersects(rect,b))) continue;
+        if(points.some(p=>p!==point && intersects(rect,{left:p.x-p.r-2,right:p.x+p.r+2,top:p.y-p.r-2,bottom:p.y+p.r+2}))) continue;
+        slot={side,dy,visible:true};placed.push(rect);break;
+      }
+      if(slot)break;
+    }
+    const nearest=Math.min(Infinity,...points.filter(p=>p!==point).map(p=>Math.hypot(x-p.x,y-p.y)));
+    result.set(item.id,{...(slot??{side:preferred,dy:0,visible:false}),tapRadius:Math.min(22,Math.max(3,nearest*.48)),near:nearest<18});
+  }
+  return result;
+}
+
+// Keep closely dated moments separately tappable at overview scale. Slide the
+// later point along the existing path, returning to its true position on zoom.
+export function spaceTimelinePoints(items, scale, spine) {
+  const out = [];
+  const gap = 25 / scale;
+  for (const item of items) {
+    const prev = out.at(-1);
+    const distance = p => Math.hypot(p.x - prev.x, p.y - prev.y);
+    if (!prev || distance(item) >= gap) {
+      out.push(item);
+      continue;
+    }
+    let start = 0;
+    for (let i=1; i<spine.length; i++) {
+      if (distance(spine[i]) < distance(spine[start])) start = i;
+    }
+    const target = spine.find((p,i) => i > start && distance(p) >= gap);
+    if (!target || Math.hypot(target.x-item.x,target.y-item.y) > gap * 1.6) {
+      out.push(item);
+      continue;
+    }
+    out.push({...item, x:target.x, y:target.y, tx:target.ny, ty:-target.nx});
+  }
+  return out;
 }

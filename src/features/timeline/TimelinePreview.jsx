@@ -1,145 +1,94 @@
-// src/features/timeline/TimelinePreview.jsx
-// Preview card — small centered card that expands in-place to near-full-screen detail view.
-// Uses Framer Motion layout animation on the same DOM node.
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { VoiceWave } from './VoiceWave.jsx';
+import { ZoomablePhoto } from './ZoomablePhoto.jsx';
+import { useAppContext } from '../../app/appState/useAppContext.js';
 
-import { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useAuth } from '../../app/appState/AuthContext.jsx';
-import { useTimelineItem } from '../../data/timeline/useTimelineItem.js';
+export function TimelinePreview({ item, onClose, origin, ui }) {
+  const { mode } = useAppContext();
 
-const CARD_W = 300;
-const CARD_H = 210;
+  const compact = item.blocks.every(b => b.type === 'text') && item.blocks.reduce((n, b) => n + b.text.length, 0) < 420;
+  const dialog = useRef(null);
 
-export function TimelinePreview({ item, expanded, onExpand, onClose, ui = {} }) {
-  const { role }    = useAuth();
-  const { content } = item;
-
-  // Fetch full item (with blocks) only when expanded
-  const { item: fullItem } = useTimelineItem(expanded ? item.slug : null);
-  const blocks = fullItem?.blocks ?? [];
-
-  // Close on Escape
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    panel.querySelector('button').focus({ preventScroll:true });
+    if (!origin || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const dest = panel.getBoundingClientRect();
+    const dx = origin.left + origin.width/2 - dest.left - dest.width/2;
+    const dy = origin.top + origin.height/2 - dest.top - dest.height/2;
+    const anim = panel.animate([
+      { translate: dx+'px '+dy+'px', scale: String(Math.min(1,origin.width/dest.width)), opacity:.82 },
+      { translate: '0px 0px', scale:'1', opacity:1 }
+    ], {duration:310, easing:'cubic-bezier(.2,.8,.24,1)'});
+    return () => anim.cancel();
+  }, [origin]);
   useEffect(() => {
-    if (!expanded) return;
-    function onKey(e) { if (e.key === 'Escape') onClose(); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [expanded, onClose]);
+    const close = e => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.site-menuRoot--open') && !document.querySelector('dialog[open]')) onClose();
+    };
+    window.addEventListener('keydown',close);
+    return () => window.removeEventListener('keydown',close);
+  }, [onClose]);
 
-  const vpW = window.innerWidth;
-  const vpH = window.innerHeight;
-
-  // Inline position only used for small card — expanded position is driven by CSS class
-  const smallStyle = expanded ? {} : {
-    top:  vpH / 2 - CARD_H / 2,
-    left: vpW / 2 - CARD_W / 2,
-    width: CARD_W,
-  };
-
-  return (
-    <>
-      {/* Backdrop — fades in when expanded */}
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            className="tl-preview-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={onClose}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* The card — same DOM node, layout-animates between small and expanded */}
-      <motion.div
-        layout
-        className={`tl-preview${expanded ? ' tl-preview--expanded' : ''}`}
-        style={smallStyle}
-        initial={{ opacity: 0, scale: 0.9, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.9, y: 8 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-        onClick={e => e.stopPropagation()}
-      >
-        {expanded ? (
-          <div className="tl-preview__expanded-scroll">
-              <div className="tl-preview__expanded-content">
-              <div className="tl-preview__expanded-year">
-                <button
-                  className="tl-preview__close-expanded"
-                  onClick={onClose}
-                  aria-label={ui.closeExpanded}
-                >×</button>
-                <span>{fullItem?.content?.fullDate || content.tag}</span>
-                {(role === 'admin' || role === 'editor') && (
-                  <a
-                    className="tl-preview__edit-expanded"
-                    href={`/admin/timeline/items/${item.slug}`}
-                    aria-label={ui.editItem}
-                  >✏️</a>
-                )}
-              </div>
-              <h1 className="tl-preview__expanded-title">{content.title}</h1>
-
-              <motion.div
-                className="tl-preview__expanded-blocks"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.25, duration: 0.3 }}
-              >
-                {blocks.map((block, i) => (
-                  <Block key={i} block={block} />
-                ))}
-              </motion.div>
-            </div>
+  return <>
+    <div className="tl-preview-backdrop" onClick={onClose} />
+    <div ref={dialog} role="dialog" aria-label={item.content.title}
+      className={`tl-preview tl-preview--dana tl-preview--expanded tl-preview--moment-reader${compact ? " tl-preview--compact" : ""}`}>
+      <div className="tl-preview__expanded-scroll">
+        <div className="tl-preview__expanded-content moment-reader-content">
+          <div className="tl-preview__expanded-year">
+            <button className="tl-preview__close-expanded" onClick={onClose} aria-label={ui.closeExpanded || 'חזרה לציר'}>×</button>
+            <time dateTime={item.date}><span className="long-date">{item.content.fullDate}</span>
+              <span className="short-date">{item.date.split('-').reverse().join('.')}</span></time>
           </div>
-        ) : (
-          <>
-            <div className="tl-preview__tag">{content.tag}</div>
-            <div className="tl-preview__title">{content.title}</div>
-            <div className="tl-preview__text">{content.text}</div>
+          <h1 className="tl-preview__expanded-title"><VoiceWave text={item.content.title} inline/></h1>
 
-            <div className="tl-preview__actions">
-              <button className="tl-preview__open" onClick={onExpand}>
-                {ui.readMore}
-              </button>
-              {(role === 'admin' || role === 'editor') && (
-                <a
-                  className="tl-preview__edit"
-                  href={`/admin/timeline/items/${item.slug}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  ✏️
-                </a>
-              )}
-            </div>
+          <div className="tl-preview__expanded-blocks">
+            <PublishedBlocks key={mode} blocks={item.blocks} />
+          </div>
 
-            <button className="tl-preview__close" onClick={onClose} aria-label={ui.closeSmall}>
-              ×
-            </button>
-          </>
-        )}
-      </motion.div>
-    </>
-  );
+        </div>
+      </div>
+    </div>
+  </>;
 }
 
-// ── Block renderer ────────────────────────────────────────────────
+function PublishedBlocks({ blocks }) {
+  const photos = blocks.filter(b => b.type === 'image' && b.url);
+  const [index, setIndex] = useState(null);
+  const dialog = useRef(null);
+  const selected = photos[index];
+  const close = () => { dialog.current?.close(); setIndex(null); };
+  useLayoutEffect(() => {
+    if (selected && !dialog.current.open) dialog.current.showModal();
+  }, [selected]);
+  return <div className="dana-story"><div className="dana-copy">
+    {blocks.map((block, i) => block.type === 'image'
+      ? block.url && <figure key={i} className="dana-photo dana-story-thumb">
+          <button type="button" onClick={() => setIndex(photos.indexOf(block))} aria-label={block.caption || 'הגדלת צילום'}>
+            <img src={block.url} alt={block.caption || ''} loading="lazy" />
+          </button>
+        </figure>
+      : <Block block={block} key={i} />)}
+    {selected && <dialog className="dana-photo-viewer" ref={dialog} dir="rtl" onClose={() => setIndex(null)}
+      aria-label={selected.caption || 'תמונה מוגדלת'} onClick={e => {
+        const r=e.currentTarget.getBoundingClientRect();
+        if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) close();
+      }}>
+      <div className="dana-viewer-controls"><button className="tl-preview__close-expanded" type="button" onClick={close} aria-label="סגירת הגדלה">×</button></div>
+      <ZoomablePhoto key={selected.url} src={selected.url} alt={selected.caption || ''} onClose={close}
+        onSwipe={photos.length > 1 ? () => setIndex((index+1)%photos.length) : undefined}/>
+      {photos.length>1 && <div className="dana-viewer-pages" role="group" aria-label="תמונות">
+        {photos.map((photo,i) => <button key={i} type="button" aria-label={'צילום '+(i+1)} aria-pressed={index===i} onClick={() => setIndex(i)} />)}
+      </div>}
+    </dialog>}
+  </div></div>;
+}
 
 function Block({ block }) {
   switch (block.type) {
     case 'text':
-      return <p className="tl-block-text">{block.text}</p>;
-    case 'image':
-      return (
-        <figure className="tl-block-image">
-          <img src={block.url} alt={block.caption ?? ''} />
-          {block.caption && <figcaption>{block.caption}</figcaption>}
-        </figure>
-      );
+      return <p className="dana-paragraph"><VoiceWave text={block.text} /></p>;
     case 'video':
       return (
         <div className="tl-block-video">

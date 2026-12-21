@@ -1,0 +1,287 @@
+/* Shared public-site artwork. The background is outside the timeline zoom world. */
+.main-layout.main-layout--art {
+  --header-h: 78px;
+  --art: url('../../assets/art/paper-n4.webp');
+  --paper: #9faaf1;
+  --paper-rgb: 159, 170, 241;
+  --ink: #171a48;
+  --text: var(--ink);
+  --art-button: rgba(255, 247, 231, .42);
+  --page-bg: var(--paper);
+  --page-bg-secondary: #c7cdfa;
+  --surface: rgba(220, 225, 255, .94);
+  --surface-border: #75659185;
+  --surface-inset: #44316c13;
+  --text-primary: var(--ink);
+  --text-body: var(--ink);
+  --text-heading: var(--ink);
+  --text-heading-soft: var(--ink);
+  --text-section: var(--ink);
+  --text-secondary: #242b65;
+  --text-muted: #242b65;
+  --text-meta: #242b65;
+  --text-meta-label: #242b65;
+  --brand-title: var(--ink);
+  --brand-subtitle: var(--ink);
+  --accent: #4149a7;
+  --accent-strong: #333d91;
+  --accent-soft: #7788e3;
+  --road: #424e9e;
+  background: var(--paper);
+}
+.main-layout.main-layout--art[data-consciousness-mode="shay"] {
+  --art: url('../../assets/art/paper-s10.webp');
+  --paper: #cc3900;
+  --paper-rgb: 204, 57, 0;
+  --ink: #ffffff;
+  --text: var(--ink);
+  --text-primary: var(--ink);
+  --text-body: var(--ink);
+  --text-heading: var(--ink);
+  --text-heading-soft: var(--ink);
+  --text-section: var(--ink);
+  --brand-title: var(--ink);
+  --brand-subtitle: var(--ink);
+  --page-bg-secondary: #942900;
+  --art-button: rgba(83, 23, 0, .38);
+  --surface: rgba(110, 30, 0, .96);
+  --surface-border: #ffbb817a;
+  --surface-inset: #ffffff14;
+  --text-secondary: #fff1df;
+  --text-muted: #ffebd2;
+  --text-meta: #ffebd2;
+  --text-meta-label: #fff1df;
+  --accent: #ffc292;
+  --accent-strong: #ffe0b3;
+  --accent-soft: #ffb47b;
+  --road: #ffc4ad;
+  --node-c-1: #f7b47e;
+  --accent-text: #5b2100;
+  --on-accent: #5b2100;
+  --focus-ring: #f8d4a9;
+}
+.main-layout.main-layout--art .main-layout-content {
+  background-color: var(--paper);
+  background-image: linear-gradient(90deg, rgba(var(--paper-rgb), .20), rgba(var(--paper-rgb), .50) 27%, rgba(var(--paper-rgb), .50) 73%, rgba(var(--paper-rgb), .20)), var(--art);
+  background-size: 100% 100%, min(100%, 800px) auto;
+  background-position: center top;
+  background-repeat: no-repeat, repeat-y;
+  background-attachment: local;
+}
+.main-layout.main-layout--art:has(.tl-feature) .main-layout-content { background-attachment: scroll; }
+.main-layout.main-layout--art .site-header { background: var(--paper); box-shadow: none; border: 0; backdrop-filter: none; --header-logo-h: 56px; }
+.main-layout.main-layout--art .site-header-inner { max-width: 800px; align-items: center; padding: 5px 12px; gap: 7px; }
+.main-layout.main-layout--art .site-identity { display: flex; flex-direction: column; justify-content: center; align-self: center; height: auto; min-width: 0; flex-shrink: 1; }
+.main-layout.main-layout--art .site-identity-wordmark { width: clamp(110px, 37vw, 160px); max-width: 100%; display: block; object-fit: contain; align-self: end; }
+.main-layout.main-layout--art .site-identity-subtitle { margin-top: 5px; font-size: clamp(10px, 3.1vw, 13px); font-weight: 700; white-space: nowrap; color: var(--ink); }
+.main-layout.main-layout--art .site-hamburger { width: 40px; height: 40px; padding: 11px 9px; border: none; border-radius: 0; }
+.main-layout.main-layout--art .site-hamburger-line { height: 2px; background: var(--ink); }
+.main-layout.main-layout--art .cs-block { margin: 0; }
+.main-layout.main-layout--art .cs-toggle-wrap { width: 62px; gap: 2px; }
+.main-layout.main-layout--art .cs-label, .main-layout.main-layout--art .cs-knob { display: none; }
+.main-layout.main-layout--art .cs-toggle { width: 58px; height: 32px; justify-content: center; gap: 7px; background: transparent; box-shadow: none; outline: none; }
+.main-layout.main-layout--art .cs-toggle::before, .main-layout.main-layout--art .cs-toggle::after { content: ''; width: 13px; height: 13px; border-radius: 50%; }
+.main-layout.main-layout--art .cs-toggle::before { background: #ad4933; }
+.main-layout.main-layout--art .cs-toggle::after { background: #6650b5; }
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .cs-toggle::before,
+.main-layout.main-layout--art[data-consciousness-mode="naor"] .cs-toggle::after { outline: 1px solid var(--ink); outline-offset: 2px; }
+.main-layout.main-layout--art .cs-toggle:focus-visible { outline: 2px solid var(--ink); }
+.main-layout.main-layout--art .cs-sublabel { font-size: 10px; color: var(--ink); letter-spacing: 0; }
+.main-layout.main-layout--art .kig-donateBtn,
+.main-layout.main-layout--art .kig-visitBtn,
+.main-layout.main-layout--art .jt-waBtn { background: var(--art-button); color: var(--ink); border: 1.5px solid var(--ink); box-shadow: none; border-radius: 7px 12px 8px 11px / 9px 6px 13px 8px; }
+@media (max-width: 360px) {
+  .main-layout.main-layout--art .site-header-inner { padding-inline: 5px; gap: 4px; }
+  .main-layout.main-layout--art .site-header { --header-logo-h: 48px; }
+  .main-layout.main-layout--art .site-identity-subtitle { font-size: 10px; }
+  .main-layout.main-layout--art .site-hamburger { width: 34px; }
+}
+
+.main-layout.main-layout--art .hp-body,
+.main-layout.main-layout--art .kig-heroP,
+.main-layout.main-layout--art .kig-longP,
+.main-layout.main-layout--art .jt-body { text-shadow: 0 0 5px rgba(var(--paper-rgb), .95), 0 0 12px rgba(var(--paper-rgb), .85); }
+/* Keep small timeline labels readable over illustration without moving the art with zoom. */
+.main-layout.main-layout--art .tl-node text {
+  fill: var(--ink);
+  fill-opacity: 1;
+  stroke: none;
+  text-shadow: none;
+}
+
+/* One uninterrupted sheet of illustrated paper, spanning the header and page. */
+.main-layout.main-layout--art {
+  position: relative;
+  isolation: isolate;
+  --art-scroll: 0px;
+  background-color: var(--paper);
+  background-image: linear-gradient(90deg, rgba(var(--paper-rgb), .20), rgba(var(--paper-rgb), .50) 27%, rgba(var(--paper-rgb), .50) 73%, rgba(var(--paper-rgb), .20)), var(--art);
+  background-size: 100% 100%, min(100%, 800px) auto;
+  background-position: center top, center var(--art-scroll);
+  background-repeat: no-repeat, repeat-y;
+}
+.main-layout.main-layout--art .main-layout-content { background: transparent; position: relative; z-index: 1; }
+.main-layout.main-layout--art .site-header {
+  background: transparent;
+}
+.art-transition-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; display: block; }
+.art-transition-canvas[hidden] { display: none; }
+.main-layout.main-layout--art .hp-hero-copy .hp-body { min-height: 106px; }
+
+/* Two little named consciousness swatches, with a quiet active ring. */
+.main-layout.main-layout--art .cs-toggle { height: 44px; gap: 5px; padding: 0; }
+.main-layout.main-layout--art .cs-toggle::before,
+.main-layout.main-layout--art .cs-toggle::after { content: none; }
+.main-layout.main-layout--art .cs-art-option { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 26px; gap: 5px; }
+.main-layout.main-layout--art .cs-art-name { font-size: 11px; line-height: 1; font-weight: 700; white-space: nowrap; }
+.main-layout.main-layout--art .cs-art-option--shay { color: #853322; }
+.main-layout.main-layout--art .cs-art-option--naor { color: #493286; }
+.main-layout.main-layout--art .cs-art-dot { display: block; border-radius: 50%; width: 13px; height: 13px; }
+.main-layout.main-layout--art .cs-art-option--shay .cs-art-dot { background: #cc3900; }
+.main-layout.main-layout--art .cs-art-option--naor .cs-art-dot { background: #5d6bd1; }
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .cs-art-option--shay .cs-art-dot,
+.main-layout.main-layout--art[data-consciousness-mode="naor"] .cs-art-option--naor .cs-art-dot { outline: 1px solid var(--ink); outline-offset: 2px; }
+
+/* One narrator name, centered above the two swatches. */
+.main-layout.main-layout--art .cs-toggle { flex-direction: column; justify-content: center; gap: 6px; }
+.main-layout.main-layout--art .cs-art-swatches { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.main-layout.main-layout--art .cs-art-name { font-size: 13px; }
+.main-layout.main-layout--art .cs-art-name--shay { color: #ffffff; }
+.main-layout.main-layout--art .cs-art-name--naor { color: #171a48; }
+.art-copy-fragments { position: absolute; inset: 0; overflow: clip; pointer-events: none; z-index: 5; }
+.art-copy-fragment { position: absolute; white-space: pre; transform-origin: center; pointer-events: none; }
+
+/* A single real glyph steps out of the line and turns towards the viewer. */
+.art-foreground-letter {
+  position: absolute; z-index: 9; pointer-events: none; white-space: nowrap;
+  font-weight: 700; line-height: 1; transform-origin: center;
+  text-shadow: 0 0 2px #fff4db99, 0 2px 4px #241b2422;
+}
+
+/* The narrator's letters are independent actors; the button stays put. */
+.main-layout.main-layout--art .cs-toggle { position: relative; isolation: isolate; overflow: visible; }
+.main-layout.main-layout--art .cs-art-name { position: relative; z-index: 3; }
+.main-layout.main-layout--art .cs-art-swatches { position: relative; z-index: 1; }
+.main-layout.main-layout--art .cs-art-letter { display:inline-block; transform-origin:center; }
+
+/* The timeline keeps its camera and node positions; ink travels along the actual road. */
+.main-layout--art .tl-node-point { transform-box: fill-box; transform-origin: center; transition: fill .75s, stroke .75s; }
+.main-layout--art .tl-road-layer, .main-layout--art .tl-node text { transition: fill .75s, stroke .75s; }
+.tl-road-spark { opacity: 0; pointer-events: none; }
+.main-layout--art[data-art-changing] .tl-road-spark {
+  stroke: #fff1c4; animation: timeline-ink-travel 4s ease-in-out both;
+}
+@keyframes timeline-ink-travel {
+  0% { opacity: 0; stroke-dashoffset: 104; }
+  14% { opacity: .76; }
+  70% { opacity: .8; }
+  100% { opacity: 0; stroke-dashoffset: -8; }
+}
+.main-layout--art .tl-preview { transition: background-color .75s, border-color .75s; }
+@media (prefers-reduced-motion: reduce) {
+  .main-layout--art[data-art-changing] .tl-road-spark { animation: none; opacity: 0; }
+  .main-layout--art .tl-node-point, .main-layout--art .tl-road-layer, .main-layout--art .tl-node text { transition: none; }
+}
+.main-layout.main-layout--art .cs-art-name { font-size: 15px; }
+
+/* Art sprites sit on the same paper, below readable content, above the color wash. */
+.art-motif-canvas { position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+
+/* Ink is printed into the colored paper, not pasted over it as a pale cutout.
+   The animated sprite's translucent highlights no longer create a sticker halo. */
+.art-motif-ink { mix-blend-mode: multiply; filter: hue-rotate(-18deg) saturate(1.15); }
+.art-motif-light { mix-blend-mode: screen; filter: url(#art-motif-light-ink); }
+
+/* Shared paper grain binds both art layers together, below all content. */
+.main-layout.main-layout--art::after { content:''; position:absolute; inset:0; pointer-events:none; z-index:0; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='172' height='172' viewBox='0 0 172 172'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); background-size:172px 172px; opacity:.13; mix-blend-mode:soft-light; }
+
+/* The approved light/dark paper pair. All artwork is still the same composition. */
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .site-identity-wordmark { filter: invert(1); }
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .cs-art-option--shay .cs-art-dot { background: #ffb368; }
+.main-layout.main-layout--art .art-button-label { display:inline-block; }
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .hp-body,
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .kig-heroP,
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .kig-longP,
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .jt-body { text-shadow: 0 0 5px #cc3900, 0 0 12px #cc3900bb; }
+
+/* Keep the small switch legible without stealing space from the actual logo. */
+.main-layout.main-layout--art .cs-sublabel { font-size: 11.5px; font-weight: 700; white-space: nowrap; line-height: 1.2; }
+.main-layout.main-layout--art .cs-art-name { font-size: 16px; font-weight: 700; }
+.main-layout.main-layout--art[data-art-changing] .cs-block { position: relative; z-index: 12; }
+.main-layout.main-layout--art .cs-art-dot { transition: background-color .65s ease, outline-color .65s ease; }
+/* Elements sitting on opaque panels follow the panel's own color transition. */
+.main-layout--art .tl-preview, .main-layout--art .tl-preview :is(h1,h2,h3,p,button,a,span), .main-layout--art .kig-share-card, .main-layout--art .kig-share-card :is(h1,h2,h3,p,button,a,span) {
+  transition-property: color, background-color, border-color, fill, stroke;
+  transition-duration: .65s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .main-layout--art .tl-preview, .main-layout--art .tl-preview :is(h1,h2,h3,p,button,a,span), .main-layout--art .kig-share-card, .main-layout--art .kig-share-card :is(h1,h2,h3,p,button,a,span), .main-layout.main-layout--art .cs-art-dot { transition-duration: 0s; }
+}
+/* Anchor the active ring directly to the actual dot instead of an assumed gap. */
+.main-layout.main-layout--art[data-consciousness-mode] .cs-art-option .cs-art-dot { outline:none; position:relative; }
+.main-layout.main-layout--art .cs-art-dot::after {
+  content:''; position:absolute; inset:-3px; pointer-events:none;
+  border:1px solid var(--ink); border-radius:50%; opacity:0; transform:scale(.72);
+  transition:opacity .38s ease,transform .38s ease;
+}
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .cs-art-option--shay .cs-art-dot::after,
+.main-layout.main-layout--art[data-consciousness-mode="naor"] .cs-art-option--naor .cs-art-dot::after { opacity:1; transform:scale(1); }
+@media(prefers-reduced-motion:reduce){.main-layout.main-layout--art .cs-art-dot::after{transition:none}}
+
+/* A bounded, quick traveling light front, not a full screen flash. */
+.art-touch-wave { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:20; mix-blend-mode:screen; }
+
+/* Fragmenting a plain-text control never hides its border or icons. */
+.main-layout--art :is(button,a,[role=button])[data-art-fragmented] {
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+}
+
+/* Opt-in texture study. The neutral tile stays attached to the viewport rather
+   than the zoomed SVG world; the approved base remains untouched. */
+.main-layout--art .art-paper-tooth {
+  position:absolute; inset:0; pointer-events:none; z-index:0;
+  background:url('../../assets/art/paper-wash.webp') repeat;
+  background-size:620px 620px; mix-blend-mode:soft-light;
+  opacity:var(--tooth-strength,.35); transition:opacity .25s ease;
+}
+/* Desktop paper edges fade into the same pigments; mobile art is unchanged. */
+@media (min-width: 801px) {
+  .main-layout.main-layout--art {
+    background-image:
+      linear-gradient(90deg,
+        var(--paper) 0,
+        var(--paper) calc(50% - 400px),
+        rgba(var(--paper-rgb), .20) calc(50% - 305px),
+        transparent calc(50% - 245px),
+        transparent calc(50% + 245px),
+        rgba(var(--paper-rgb), .20) calc(50% + 305px),
+        var(--paper) calc(50% + 400px),
+        var(--paper) 100%),
+      linear-gradient(90deg,rgba(var(--paper-rgb),.20),rgba(var(--paper-rgb),.50) 27%,rgba(var(--paper-rgb),.50) 73%,rgba(var(--paper-rgb),.20)),
+      var(--art);
+    background-size:100% 100%,100% 100%,800px auto;
+    background-position:center top,center top,center var(--art-scroll);
+    background-repeat:no-repeat,no-repeat,repeat-y;
+  }
+}
+/* Keep the original typography and illustrations. Only the reading area
+   receives a subtle paper-colored veil. */
+.main-layout.main-layout--art .kig-longText {
+  background:linear-gradient(90deg,transparent,rgba(var(--paper-rgb),.56) 10%,rgba(var(--paper-rgb),.56) 90%,transparent);
+}
+.main-layout.main-layout--art .tl-preview:not(.tl-preview--expanded) {
+  background:var(--page-bg);
+}
+
+/* The legacy Shay palette defines a cream page token. Override it here so
+   white artwork text never inherits a light background in a story or control. */
+.main-layout.main-layout--art[data-consciousness-mode="shay"] {
+  --page-bg: #a52e08;
+}
+.main-layout.main-layout--art .tl-preview--expanded {
+  background: #c0c7f8 !important;
+}
+.main-layout.main-layout--art[data-consciousness-mode="shay"] .tl-preview--expanded {
+  background: #a52e08 !important;
+}

@@ -31,11 +31,10 @@
 //      Horizontally centered on the label. Vertically offset by one line in tagDir
 //      (same direction as effectiveNy — away from the axis).
 
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { getOutwardNormal } from './timelineUtils.js';
 import { ITEM_GRADE_CONFIG } from './timelineData.js';
 
-const TAG_SIZE = 11;
 
 const H_GAP  = 3;
 const TAP_R  = 22;
@@ -49,12 +48,11 @@ const NODE_APPEAR_DUR   = 200;
 const NODE_FILL_OPACITY   = 0.82;
 const NODE_STROKE_OPACITY = 0.92;
 
-export function TimelineNode({ item, worldScale, labelFlip = false, onTap, isEntering = false, pathProgress = 0 }) {
+export function TimelineNode({ item, worldScale, labelFlip = false, labelLayout, onTap, isEntering = false, pathProgress = 0, worldX, selected = false }) {
   const { id, x, y, tx = 1, ty = 0, grade = 1, content } = item;
   // All visual properties come from the grade config — no hardcoded tier names.
   const gradeConf = ITEM_GRADE_CONFIG[grade] ?? ITEM_GRADE_CONFIG[1];
   const { nodeR: r, labelSize, strokeWidth, minScale } = gradeConf;
-
   const isSub    = minScale > 0; // any non-grade-1 item
   const colorVar = 'var(--node-c-1)';
 
@@ -73,13 +71,11 @@ export function TimelineNode({ item, worldScale, labelFlip = false, onTap, isEnt
   const anchor = side > 0 ? 'end' : 'start';
 
   // Tag stacks in the same vertical direction as the label offset
-  const tagDir = effectiveNy < 0 ? -1 : 1;
 
   const groupRef = useRef(null);
   const labelRef = useRef(null);
-  const tagRef   = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = groupRef.current;
     if (!el) return;
 
@@ -104,7 +100,7 @@ export function TimelineNode({ item, worldScale, labelFlip = false, onTap, isEnt
     return () => clearTimeout(timer);
   }, [isEntering, pathProgress, x, y]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function update(s) {
       if (!groupRef.current) return;
 
@@ -116,36 +112,35 @@ export function TimelineNode({ item, worldScale, labelFlip = false, onTap, isEnt
       );
 
       // Label anchor position (screen px inside counter-scaled group)
-      const ax = x + side * (r + H_GAP);       // H_GAP outside node edge
-      const ay = y + effectiveNy * V_SCALE;     // vertical slide along open side
+      let labelSide=labelLayout?.side ?? side;
+      if(worldX){
+        const px=x*s+worldX.get(), estimated=(content.title?.length??0)*labelSize*.62;
+        if(px>0&&px<window.innerWidth){
+          if(labelSide>0&&px+r+8+estimated>window.innerWidth-9&&px-r-8-estimated>9)labelSide=-1;
+          else if(labelSide<0&&px-r-8-estimated<9&&px+r+8+estimated<window.innerWidth-9)labelSide=1;
+        }
+      }
+      const ax = x + labelSide * (r + H_GAP);       // H_GAP outside node edge
+      const ay = y + (labelLayout?.dy ?? effectiveNy * V_SCALE);     // vertical slide along open side
 
       if (labelRef.current) {
         labelRef.current.setAttribute('x', ax);
+        labelRef.current.setAttribute('text-anchor',labelSide>0?'end':'start');
         labelRef.current.setAttribute('y', ay);
       }
 
-      if (tagRef.current && labelRef.current) {
-        const tagY = ay + tagDir * (labelSize * 0.9 + 3);
-        tagRef.current.setAttribute('y', tagY);
-        tagRef.current.setAttribute('text-anchor', 'middle');
-        tagRef.current.setAttribute('opacity', '0.7');
 
-        // Center tag on the title's rendered midpoint — needs a frame for layout.
-        requestAnimationFrame(() => {
-          if (!labelRef.current || !tagRef.current) return;
-          const bbox = labelRef.current.getBBox();
-          tagRef.current.setAttribute('x', bbox.x + bbox.width / 2);
-        });
-      }
     }
 
     update(worldScale.get());
-    return worldScale.on('change', update);
-  }, [x, y, side, effectiveNy, r, labelSize, tagDir, anchor, content.title, worldScale]);
+    const stop=worldScale.on('change', update);
+    const stopPan=worldX?worldX?.on('change',()=>update(worldScale.get())):null;
+    return ()=>{stop();stopPan?.()};
+  }, [x, y, side, effectiveNy, r, labelSize, anchor, content.title, worldScale, worldX, labelLayout]);
 
   function handleClick(e) {
     e.stopPropagation();
-    onTap(item);
+    onTap(item, e.type === "keydown");
   }
 
   // Stop pointerdown from bubbling to TimelineCanvas, which calls setPointerCapture
@@ -159,29 +154,35 @@ export function TimelineNode({ item, worldScale, labelFlip = false, onTap, isEnt
       ref={groupRef}
       className={`tl-node tl-node--${isSub ? 'sub' : 'main'}`}
         data-id={id}
+        role="button" aria-expanded={selected} tabIndex={0} aria-label={content.title} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();handleClick(e);}}}
         onClick={handleClick}
         onPointerDown={handlePointerDown}
         style={{ cursor: 'pointer' }}
       >
         {/* Invisible tap target — larger than the visual circle for easy touch */}
-        <circle cx={x} cy={y} r={TAP_R} fill="transparent" />
+        <circle cx={x} cy={y} r={labelLayout?.tapRadius ?? TAP_R} fill="transparent" />
+
+        <circle className="tl-node-focus-ring" cx={x} cy={y} r={r + 4}
+          fill="none" strokeWidth="1.5" pointerEvents="none" aria-hidden="true" />
 
         {/* Circle centered at (x,y) in screen px inside the counter-scaled group */}
-        <circle
-          cx={x} cy={y} r={r}
-          fill={colorVar}
-          fillOpacity={NODE_FILL_OPACITY}
-          stroke={colorVar}
-          strokeWidth={strokeWidth}
-          strokeOpacity={NODE_STROKE_OPACITY}
-        />
-
+          <circle
+            className="tl-node-point"
+            cx={x} cy={y} r={r}
+            fill={colorVar}
+            fillOpacity={NODE_FILL_OPACITY}
+            stroke={colorVar}
+            strokeWidth={strokeWidth}
+            strokeOpacity={NODE_STROKE_OPACITY}
+          />
         {/*
           Initial positions are placeholders — useEffect sets the real positions
           on first render and on every worldScale change.
         */}
         <text
           ref={labelRef}
+          className="tl-node-title"
+          visibility={labelLayout?.visible===false?"hidden":"visible"}
           x={x} y={y}
           fill="var(--text-secondary)"
           fillOpacity={0.88}
@@ -192,19 +193,6 @@ export function TimelineNode({ item, worldScale, labelFlip = false, onTap, isEnt
           dominantBaseline="middle"
         >
           {content.title}
-        </text>
-
-        <text
-          ref={tagRef}
-          x={x} y={y}
-          fill="var(--road)"
-          fillOpacity={0.7}
-          fontSize={TAG_SIZE}
-          fontFamily="Alef, sans-serif"
-          textAnchor={anchor}
-          dominantBaseline="middle"
-        >
-          {content.tag}
         </text>
     </g>
   );

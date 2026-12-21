@@ -2,7 +2,7 @@
 // React hook: fetches timeline items from Supabase, attaches geometry, resolves for current mode.
 // Returns { items, loading, error } — items are fully resolved, ready to render.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppContext } from '../../app/appState/useAppContext.js';
 import { evaluateAtDate } from '../../features/timeline/timelinePath.js';
 import { fetchTimelineItems } from './timelineQueries.js';
@@ -40,12 +40,12 @@ export function useTimelineItems() {
   }, []);
 
   // Re-resolve when mode changes (visibility + naor/shay content).
-  const items = rawItems
+  const items = useMemo(() => rawItems
     .map(raw => {
       const geometry = evaluateAtDate(raw.date);
       return resolveTimelineItem(raw, mode, geometry);
     })
-    .filter(Boolean); // resolveTimelineItem returns null for visibility-filtered items
+    .filter(Boolean), [rawItems, mode]); // resolveTimelineItem returns null for visibility-filtered items
 
   return { items, loading, error };
 }

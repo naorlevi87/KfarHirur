@@ -20,7 +20,7 @@ const MENU_ROUTES = [
   { to: '/join-team',   labelKey: 'joinTeam' },
 ];
 
-export function HamburgerMenu({ isOpen, onClose, onOpenAuth }) {
+export function HamburgerMenu({ isOpen, onClose, onOpenAuth, pauseArt, onPauseArt }) {
   const { locale } = useAppContext();
   const { user, role, profile } = useAuth();
   const isCommonsMember = useCommonsMembership();
@@ -115,6 +115,11 @@ export function HamburgerMenu({ isOpen, onClose, onOpenAuth }) {
               </NavLink>
             </li>
           ))}
+          {onPauseArt && <li className="site-menuItem">
+            <button type="button" className="site-menuLink art-pause" onClick={() => onPauseArt(!pauseArt)}>
+              {pauseArt ? 'המשך תנועת רקע' : 'עצירת תנועת רקע'}
+            </button>
+          </li>}
         </ul>
 
         <div className="site-menuAuth">

@@ -10,6 +10,8 @@ import { getText } from '../../utils/content/getText.js';
 import { useAppContext } from '../../app/appState/useAppContext.js';
 import { useKenZeOvedPageData } from './resolveKenZeOvedPageData.js';
 import { resolveKenZeOvedUIContent } from './resolveKenZeOvedUIContent.js';
+import { InlineFilm } from '../../components/films/InlineFilm.jsx';
+import { extractYouTubeId } from './youtube.js';
 import { Stories } from './Stories.jsx';
 import { DonateButton } from './DonateButton.jsx';
 import { VideoEmbed } from './VideoEmbed.jsx';
@@ -55,6 +57,7 @@ export function KenZeOvedPage() {
 
   const { hero, cta, videoShort, videoLong, longText, transparency, share } = data;
 
+  const shortId = videoShort?.type === 'youtube' && extractYouTubeId(videoShort.url || '');
   const pageUrl = window.location.href;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
     getText(share, 'whatsappMessage') + pageUrl
@@ -90,17 +93,12 @@ export function KenZeOvedPage() {
           </div>
         </motion.section>
 
-        {/* Block 2 — Short autoplay video */}
-        <motion.section className="kig-shortVideo" variants={blockVariants} aria-label={ui.shortVideoLabel}>
-          {videoShort?.url ? (
-            <VideoEmbed value={videoShort} autoplay />
-          ) : (
-            <div className="kig-video-placeholder" aria-hidden="true">
-              <span className="kig-video-placeholder__icon">▶</span>
-              <span className="kig-video-placeholder__label">{ui.videoPlaceholderShort}</span>
-            </div>
-          )}
-        </motion.section>
+        {videoShort?.url && (
+          <motion.section className="kig-shortVideo" variants={blockVariants} aria-label={ui.shortVideoLabel}>
+            {shortId ? <InlineFilm videoId={shortId} poster="/stories/joz.jpg" title="לצפייה בסרטון הקצר" />
+              : <VideoEmbed value={videoShort} autoplay />}
+          </motion.section>
+        )}
 
         {/* Block 3 — CTAs */}
         <motion.section className="kig-cta" variants={blockVariants} aria-label={ui.ctaSectionLabel}>
@@ -114,7 +112,7 @@ export function KenZeOvedPage() {
             className="kig-visitBtn"
             aria-label={getText(cta, 'visitAriaLabel')}
           >
-            {getText(cta, 'visitLabel')}
+            <span className="art-button-label">{getText(cta, 'visitLabel')}</span>
           </a>
         </motion.section>
 
