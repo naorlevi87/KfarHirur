@@ -91,7 +91,10 @@ export function sceneLayout(root,scroll){
 export function readingProgress(article, viewport){
   const range=article.height-viewport.height;
   if(range<=0){
-    // On tall tablets both ends may be visible at once.
+    // On tall tablets both ends may be visible at once. A scroll position
+    // rounded to the nearest pixel must not turn the first line into mid-story.
+    if(Math.abs(article.top-viewport.top)<=1)return 0;
+    if(Math.abs(article.top+article.height-(viewport.top+viewport.height))<=1)return 1;
     if(article.top>=viewport.top && article.top+article.height<=viewport.top+viewport.height)return .5;
     return article.top<viewport.top ? 1 : 0;
   }

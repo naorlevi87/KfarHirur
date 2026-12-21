@@ -112,6 +112,10 @@ export function layoutTimelineLabels(items, scale, config, view) {
   const points = items.map(item => ({item, x:item.x*scale, y:item.y*scale,
     r:config[item.grade]?.nodeR ?? 6.5, size:17}));
   const placed = [];
+  if (view?.controls) {
+    const { left, right, top, bottom } = view.controls;
+    placed.push({left:left-view.x, right:right-view.x, top:top-view.y, bottom:bottom-view.y});
+  }
   const result = new Map();
   const intersects = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   for (const point of [...points].sort((a,b)=>(a.item.grade??1)-(b.item.grade??1))) {

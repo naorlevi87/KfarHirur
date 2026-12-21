@@ -26,6 +26,7 @@ export function TimelineTeaser({ item, items, worldX, worldY, worldScale, onExpa
     const connector = overlay.querySelector('.tl-teaser-line');
     const ring = overlay.querySelector('.tl-teaser-ring');
     let frame = 0;
+    const labels = [...overlay.parentElement.querySelectorAll('.tl-node[aria-expanded=false] text')];
 
     function position() {
       const { clientWidth: width, clientHeight: height } = overlay;
@@ -43,18 +44,27 @@ export function TimelineTeaser({ item, items, worldX, worldY, worldScale, onExpa
         y: other.y * scale + panY,
       }));
       const controls = overlay.parentElement.querySelector('.tl-zoom-btns')?.getBoundingClientRect();
-      const obstacles = [...overlay.parentElement.querySelectorAll('.tl-node[aria-expanded=false] text:not([visibility=hidden])')].map(el => el.getBoundingClientRect());
+      const obstacles = labels.map(el => el.getAttribute('visibility') === 'hidden' ? null : el.getBoundingClientRect());
       const bounds = overlay.getBoundingClientRect();
       const candidates = [
         [x + gap, y - h + 22], [x - w - gap, y - h + 22],
         [x - w / 2, y - h - gap], [x - w / 2, y + gap],
         [x + gap, y - 22], [x - w - gap, y - 22],
+        // On narrow screens the next label may sit under a centered card.
+        // Slide along the same edge, keeping the connector clear of corners.
+        [x - w + 24, y + gap], [x - 24, y + gap],
+        [x - w + 24, y - h - gap], [x - 24, y - h - gap],
       ];
       if (controls) {
         const clearLeft = controls.right - bounds.left + 10;
         const above = controls.top - bounds.top - h - 10;
         candidates.push([clearLeft, y-h-gap], [clearLeft, y+gap], [x-w/2, above], [clearLeft, y-h/2]);
       }
+      // Keep a valid placement when only the other voice's labels change.
+      // During a pan or zoom, however, re-score freely as the map moves.
+      const previous = placement.current;
+      const stationary = previous && previous.x === x && previous.y === y &&
+        previous.w === w && previous.h === h && previous.width === width && previous.height === height;
       const best = candidates.map(([left, top], index) => {
         left = clamp(left, 9, width - w - 9);
         top = clamp(top, 8, height - h - 8);
@@ -63,18 +73,22 @@ export function TimelineTeaser({ item, items, worldX, worldY, worldScale, onExpa
         const distance = Math.hypot(dx, dy);
         const covered = neighbors.filter(p => p.x > left - 17 && p.x < left + w + 17 &&
           p.y > top - 17 && p.y < top + h + 17).length;
-        const overlaps = r => left+bounds.left < r.right+4 && left+w+bounds.left > r.left-4 &&
+        const overlaps = r => r && left+bounds.left < r.right+4 && left+w+bounds.left > r.left-4 &&
           top+bounds.top < r.bottom+4 && top+h+bounds.top > r.top-4;
-        const collision = obstacles.some(overlaps);
+        const collisions = obstacles.filter(overlaps).length;
         const blocked = controls && overlaps(controls);
-        // Keep nearby dots tappable. Prefer the current side on a tie, even
-        // when another label appears or a line wraps during a voice change.
+        const keep = stationary && previous.index === index && !blocked &&
+          covered <= previous.covered && distance >= 12;
         const score = (blocked ? 4000 : 0) + (distance < 12 ? 2000 : 0)
-          + covered * 500 + (collision ? 120 : 0) + Math.abs(distance - gap)
-          - (placement.current === index ? 160 : 0);
-        return { left, top, dx, dy, distance, index, score };
+          + covered * 500 + collisions * 120 + Math.abs(distance - gap)
+          - (keep ? 1500 : previous?.index === index ? 24 : 0);
+        return { left, top, dx, dy, distance, index, score, overlaps, covered };
       }).reduce((best, next) => next.score < best.score ? next : best);
-      placement.current = best.index;
+      placement.current = {x, y, w, h, width, height, index:best.index, covered:best.covered};
+      // When there is no clear slot, don't leave half a word beside the
+      // window. The dot and its accessible name stay interactive.
+      labels.forEach((label,i) => label.classList.toggle('tl-obscured',
+        overlay.style.visibility === 'visible' && Boolean(best.overlaps(obstacles[i]))));
       panel.style.transform = `translate(${best.left}px, ${best.top}px)`;
       ring.style.transform = `translate(${x - 8}px, ${y - 8}px)`;
       connector.style.width = `${best.distance}px`;
@@ -91,6 +105,7 @@ export function TimelineTeaser({ item, items, worldX, worldY, worldScale, onExpa
     observer.observe(panel);
     const subscriptions = [worldX, worldY, worldScale].map(value => value.on('change', schedule));
     return () => {
+      labels.forEach(label => label.classList.remove('tl-obscured'));
       observer.disconnect();
       cancelAnimationFrame(frame);
       subscriptions.forEach(unsubscribe => unsubscribe());

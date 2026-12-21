@@ -15,6 +15,8 @@ test('the same slice stays in view for two voices of different lengths', () => {
   assert.equal(readingProgress({ ...from, top: 345 }, view), 0);
   assert.equal(readingProgress({ ...from, top: -800 }, view), 1);
   assert.equal(readingProgress({ top: 100, height: 500 }, view), 0.5);
+  assert.equal(readingProgress({ top: 78.4, height: 500 }, view), 0);
+  assert.equal(readingProgress({ top: 343.6, height: 500 }, view), 1);
   assert.equal(paperScroll({ scrollTop: 1300, dataset: { paperOffset: '-1000' } }), 300);
 });
 
@@ -87,4 +89,13 @@ test('switching voices never supplies a hidden moment or a hidden block as the o
   assert.equal(resolveTimelineItem(item, 'shay'), null);
   assert.equal(resolveTimelineItem(item, 'naor').content.text, 'פרק');
   assert.deepEqual(resolveTimelineItem({...item, visibility: 'both'}, 'shay').blocks, []);
+});
+
+test('label placement leaves zoom controls clear after panning', () => {
+  const item = { id: 1, x: 127, y: 335, grade: 1, tx: 0, ty: 1, content: {title: 'רגע'} };
+  const view = {x: -37, y: 90, width: 320, height: 490, widths: new Map([[1, 74]]),
+    controls: {left: 16, right: 60, top: 326, bottom: 466}};
+  const slot = layoutTimelineLabels([item], 1, ITEM_GRADE_CONFIG, view).get(1);
+  assert.ok(slot.visible);
+  assert.equal(slot.side, 1);
 });

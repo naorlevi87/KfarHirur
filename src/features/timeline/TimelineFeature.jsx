@@ -259,6 +259,11 @@ export function TimelineFeature({ initialSlug = null }) {
       if (!active) return;
       view.width=map.clientWidth;
       view.height=map.clientHeight;
+      const controls = map.querySelector('.tl-zoom-btns');
+      view.controls = controls && {
+        left:controls.offsetLeft, top:controls.offsetTop,
+        right:controls.offsetLeft+controls.offsetWidth, bottom:controls.offsetTop+controls.offsetHeight,
+      };
       labels.forEach((label,i) => widths.set(visibleItems[i].id,label.getComputedTextLength()));
       place();
     }
@@ -268,7 +273,7 @@ export function TimelineFeature({ initialSlug = null }) {
     resize.observe(map);
     const stops = [worldX,worldY,worldScale].map(value => value.on('change',place));
     return () => { active=false; resize.disconnect(); stops.forEach(stop => stop()); };
-  }, [visibleItems,worldX,worldY,worldScale]);
+  }, [visibleItems,worldX,worldY,worldScale,expanded]);
   const crowded = visibleItems.filter(item => {const l=layouts.get(item.id); return l.near || !l.visible;});
   const previewItem = expandedItem ?? visibleItems.find(i => i.id === previewId);
 

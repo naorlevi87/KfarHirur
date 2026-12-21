@@ -803,6 +803,9 @@
 .tl-teaser {box-shadow:2px 3px #201927}
 .tl-zoom-btns{z-index:6}
 .tl-feature:has(.tl-teaser) .tl-hint{display:none}
+.tl-teaser:not(.tl-teaser--image) {width:clamp(200px,54vw,218px);max-width:calc(100% - 18px)}
+@media(max-width:480px) and (min-height:481px){.tl-teaser-photo{height:60px}}
+.tl-node-title.tl-obscured,
 .tl-feature:has(.tl-teaser) .tl-node[aria-expanded=true] .tl-node-title {opacity:0;pointer-events:none}
 .tl-preview--compact .tl-preview__expanded-scroll {
   height:auto;
