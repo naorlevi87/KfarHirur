@@ -5,93 +5,195 @@ import { randomBytes, createHash } from 'node:crypto';
 import { createProbe } from '../server/grow/probe.js';
 import { inspectDelivery } from '../server/grow/schema.js';
 
-const hash = s => createHash('sha256').update(s).digest('hex');
-const ref = randomBytes(24).toString('hex'), secret = randomBytes(32).toString('hex');
-const auth = {authorization:'Bearer ' + secret};
+const secret = randomBytes(32).toString('hex');
+const auth = { authorization: 'Bearer ' + secret };
 const host = 'www.kfarhirur.com';
+const url = '/api/grow/fundraising';
 const body = '{"data":{"transactionId":"never-store-this","payerName":"secretname","transactionToken":"secret","sum":90,"unknown":4,"paymentLinkId":"3228720"}}';
-function setup(mode='synthetic') {
+function setup(mode = 'observed', options = {}) {
   let time = 1000;
   const saved = new Map();
   const cache = () => ({
     get: k => saved.get(k), delete: k => saved.delete(k),
-    set: (k,v,o) => {assert.ok(o.ttl > 0 && o.ttl <= 600); saved.set(k,v);},
+    set: (k, v, o) => { assert.ok(o.ttl > 0 && o.ttl <= 600); saved.set(k, v); },
   });
-  const window = {from:time, until:time + 600000, refDigest:hash(ref), operatorDigest:hash(secret), mode};
-  const probe = createProbe({window,cache,now:()=>time});
-  async function run(method, headers={}, content=body, marker=ref) {
-    const req = Readable.from([Buffer.from(content)]);
-    Object.assign(req, {method, headers:{host, 'content-type':'application/json', 'x-kh-simulation':'1', ...headers},url:'/api/grow/diagnostic?ref='+marker});
-    const res = {setHeader(){},end(s){this.data=JSON.parse(s);}};
-    await probe(req,res);
-    assert.equal(res.data.verified,false);
-    assert.equal(res.data.counted,false);
-    return {status:res.statusCode, ...res.data};
+  const window = {
+    from: time, until: time + 600000, mode,
+    operatorDigest: createHash('sha256').update(secret).digest('hex'),
+  };
+  const dependencies = { window, cache, now: () => time, ...options };
+  // The two functions run independently and share only the configured cache.
+  const { control } = createProbe(dependencies);
+  const { fundraising } = createProbe(dependencies);
+  async function admin(method, headers = auth) {
+    const req = { method, headers: { host, ...headers }, url: '/api/grow/diagnostic' };
+    const res = { setHeader() {}, end(s) { this.data = JSON.parse(s); } };
+    await control(req, res);
+    assert.equal(res.data.verified, false);
+    assert.equal(res.data.counted, false);
+    return { status: res.statusCode, ...res.data };
   }
-  return {run, saved, advance:ms=>{time+=ms;},window};
+  async function post(content = body, headers = {}, path = url) {
+    const req = typeof content === 'string' ? Readable.from([Buffer.from(content)]) : content;
+    Object.assign(req, { method: 'POST', headers: { host, 'content-type': 'application/json', ...headers }, url: path });
+    const res = { setHeader() {}, end(s) { this.data = JSON.parse(s); } };
+    await fundraising(req, res);
+    assert.equal(res.statusCode, 403);
+    assert.deepEqual(res.data, { acceptingPayments: false, counted: false, result: 'unverified_delivery_rejected' });
+    return req.readableDidRead;
+  }
+  return { admin, post, saved, advance: ms => { time += ms; } };
 }
-test('closed by default, operator only, wrong marker, wrong host and unmarked real request',async()=>{
-  const {run}=setup();
-  assert.equal((await run('POST')).status,410);
-  assert.equal((await run('PUT')).status,403);
-  assert.equal((await run('PUT',auth)).status,200);
-  assert.equal((await run('GET')).status,403);
-  assert.equal((await run('POST',{},body,'0'.repeat(48))).status,404);
-  assert.equal((await run('POST',{host:'other.invalid'})).status,404);
-  assert.equal((await run('POST',{'x-kh-simulation':''})).status,403);
+
+test('standby and malformed configurations never read a payload or access storage', async () => {
+  for (const window of [null, {}, { mode: 'observed', from: 1, until: 600002, operatorDigest: 'a'.repeat(64) }]) {
+    let calls = 0;
+    const { post, admin } = setup('observed', { window, cache: () => { calls++; } });
+    assert.equal(await post(), false);
+    assert.equal((await admin('PUT')).status, 410);
+    assert.equal(calls, 0);
+  }
 });
-test('only fixed names and receipt are retained, never values or random fields',async()=>{
-  const {run,saved}=setup();
-  await run('PUT',auth);
-  const result=await run('POST');
-  assert.equal(result.status,200);
-  assert.deepEqual((await run('GET',auth)).report,{received:true,format:'json',fields:['transactionId','paymentLinkId','sum']});
-  assert.doesNotMatch(JSON.stringify([...saved])+JSON.stringify(result),/never-store|payerName|secret|90,|transactionToken|unknown/);
+
+test('same public path before, during and after observation, protected control only', async () => {
+  const { admin, post, saved } = setup();
+  assert.equal(await post(), false);
+  assert.equal((await admin('PUT', {})).status, 403);
+  assert.equal((await admin('PUT', { ...auth, host: 'other.invalid' })).status, 404);
+  assert.equal((await admin('PUT')).status, 200);
+  assert.equal((await admin('GET', {})).status, 403);
+  assert.equal((await admin('POST')).status, 410);
+  assert.equal(await post(body, {}, url + '?ref=old'), false);
+  assert.equal(await post(body, { host: 'other.invalid' }), false);
+  assert.equal(await post(), true);
+  const report = { received: true, format: 'json', fields: ['transactionId', 'paymentLinkId', 'sum'] };
+  assert.deepEqual((await admin('GET')).report, report);
+  assert.doesNotMatch(JSON.stringify([...saved]), /never-store|payerName|secret|90,|transactionToken|unknown/);
+  assert.equal(await post('{"status":"retry"}'), false);
+  assert.deepEqual((await admin('GET')).report, report);
+  assert.equal((await admin('DELETE', {})).status, 403);
+  assert.equal((await admin('DELETE')).status, 200);
+  assert.equal(await post(), false);
+  assert.equal((await admin('GET')).status, 410);
+  assert.equal((await admin('PUT')).status, 409);
+  assert.equal([...saved.keys()].some(k => k.endsWith(':report')), false);
 });
-test('form and multipart ignore private data and reject page mismatch',async()=>{
-  const {run}=setup('observed');
-  await run('PUT',auth);
-  assert.equal((await run('POST',{'content-type':'application/x-www-form-urlencoded'},'data%5Bsum%5D=1&payerPhone=no')).status,200);
-  assert.deepEqual((await run('GET',auth)).report.fields,['sum']);
-  const data=new FormData();data.set('transactionId','private');data.set('cardSuffix','0000');
-  const form=new Response(data);
-  assert.equal((await run('POST',{'content-type':form.headers.get('content-type')},await form.text())).status,200);
-  assert.deepEqual((await run('GET',auth)).report.fields,['transactionId']);
-  assert.equal((await run('POST',{},'{"paymentLinkId":"0","transactionId":"test"}')).status,422);
+
+test('simulation requires explicit marker and drops real deliveries', async () => {
+  const { admin, post } = setup('synthetic');
+  await admin('PUT');
+  assert.equal(await post(), false);
+  assert.equal(await post(body, { 'x-kh-simulation': '1' }), true);
+  assert.equal((await admin('GET')).report.received, true);
 });
-test('size, invalid schema and type limits apply even without content length',async()=>{
-  const {run}=setup(); await run('PUT',auth);
-  assert.equal((await run('POST',{},'a'.repeat(16385))).status,413);
-  assert.equal((await run('POST',{'content-length':'16385'})).status,413);
-  assert.equal((await run('POST',{},'{}')).status,422);
-  assert.equal((await run('POST',{},'{')).status,400);
-  assert.equal((await run('POST',{'content-type':'text/html'})).status,415);
-  const req=Readable.from([Buffer.alloc(10000),Buffer.alloc(10000)]);
-  req.headers={'content-type':'application/json'};
-  await assert.rejects(inspectDelivery(req),{code:413});
+
+test('form and multipart retain only known keys and reject explicit page mismatch', async () => {
+  const data = new FormData();
+  data.set('transactionId', 'private');
+  data.set('cardSuffix', '0000');
+  const form = new Response(data);
+  for (const [content, type, format, fields] of [
+    ['data%5Bsum%5D=1&payerPhone=no', 'application/x-www-form-urlencoded', 'form', ['sum']],
+    [await form.text(), form.headers.get('content-type'), 'multipart', ['transactionId']],
+  ]) {
+    const { admin, post } = setup();
+    await admin('PUT');
+    await post('{"paymentLinkId":"0","transactionId":"test"}');
+    assert.equal((await admin('GET')).report, null);
+    await post(content, { 'content-type': type });
+    assert.deepEqual((await admin('GET')).report, { received: true, format, fields });
+  }
 });
-test('request ceiling reached and manual revoke erases the report and blocks replay',async()=>{
-  const {run,saved}=setup();await run('PUT',auth);
-  for(let i=0;i<10;i++)assert.equal((await run('POST')).status,200);
-  assert.equal((await run('POST')).status,429);
-  assert.equal((await run('DELETE',auth)).status,200);
-  assert.equal((await run('POST')).status,410);
-  assert.equal((await run('GET',auth)).status,410);
-  assert.equal((await run('PUT',auth)).status,409);
-  assert.equal(saved.has(hash(ref)+':report'),false);
+
+test('size, invalid schema and type limits apply even without content length', async () => {
+  const { admin, post } = setup();
+  await admin('PUT');
+  for (const [content, headers, code] of [
+    ['a'.repeat(16385), {}, 413], [body, { 'content-length': '16385' }, 413],
+    ['{}', {}, 422], ['{', {}, 400], [body, { 'content-type': 'text/html' }, 415],
+  ]) {
+    const req = Readable.from([Buffer.from(content)]);
+    req.headers = { 'content-type': 'application/json', ...headers };
+    await assert.rejects(inspectDelivery(req), { code });
+    await post(content, headers);
+    assert.equal((await admin('GET')).report, null);
+  }
+  const req = Readable.from([Buffer.alloc(10000), Buffer.alloc(10000)]);
+  req.headers = { 'content-type': 'application/json' };
+  await assert.rejects(inspectDelivery(req), { code: 413 });
 });
-test('hard cutoff beats cached state, even if TTL cleanup is delayed',async()=>{
-  const {run,advance,window}=setup();await run('PUT',auth);
+
+test('shared budget limits parsing attempts and cache errors never acknowledge a delivery', async () => {
+  const { admin, post } = setup();
+  await admin('PUT');
+  for (let i = 0; i < 10; i++) assert.equal(await post('{}'), true);
+  assert.equal(await post(), false);
+  const failed = setup('observed', { cache() { throw Error('private'); } });
+  assert.equal(await failed.post(), false);
+  assert.equal((await failed.admin('GET')).status, 503);
+});
+
+test('hard cutoff beats cached state, even if TTL cleanup is delayed', async () => {
+  const { admin, post, advance } = setup();
+  await admin('PUT');
+  await post();
   advance(600000);
-  assert.equal((await run('POST')).status,410);
-  assert.equal((await run('GET',auth)).status,410);
-  window.until+=60000;
-  assert.equal((await run('POST')).status,410);
+  assert.equal(await post(), false);
+  assert.equal((await admin('GET')).status, 410);
+  assert.equal((await admin('PUT')).status, 410);
 });
-test('revocation during streaming prevents storage', async()=>{
-  const {run,saved}=setup();await run('PUT',auth);
-  const pending=run('POST');
-  await run('DELETE',auth);
-  assert.equal((await pending).status,410);
-  assert.equal(saved.has(hash(ref)+':report'),false);
+
+test('revocation or expiry during streaming prevents storage', async () => {
+  for (const action of ['revoke', 'expire']) {
+    const { admin, post, advance, saved } = setup();
+    await admin('PUT');
+    const stream = Readable.from((async function* () {
+      yield Buffer.from(body.slice(0, 10));
+      if (action === 'expire') advance(600000);
+      else await admin('DELETE');
+      yield Buffer.from(body.slice(10));
+    })());
+    assert.equal(await post(stream), true);
+    assert.equal([...saved.keys()].some(k => k.endsWith(':report')), false);
+  }
+});
+
+test('HTTP responses reveal neither the sample nor the state of the window', async t => {
+  const { createServer, request } = await import('node:http');
+  const saved = new Map();
+  const probe = createProbe({
+    window: { from: 0, until: 600000, mode: 'observed', operatorDigest: createHash('sha256').update(secret).digest('hex') },
+    now: () => 1000,
+    cache: () => ({ get: k => saved.get(k), set: (k, v) => saved.set(k, v), delete: k => saved.delete(k) }),
+  });
+  const server = createServer((req, res) => req.url === url ? probe.fundraising(req, res) : probe.control(req, res));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  function send(method) {
+    const post = method === 'POST';
+    return new Promise((resolve, reject) => {
+      const req = request({
+        method, hostname: '127.0.0.1', port: server.address().port,
+        path: post ? url : '/api/grow/diagnostic',
+        headers: { host, 'content-type': 'application/json', ...(post ? {} : auth) },
+      }, async res => {
+        let content = '';
+        for await (const chunk of res) content += chunk;
+        resolve([res.statusCode, res.headers['cache-control'], content]);
+      });
+      req.on('error', reject);
+      req.end(post ? body : undefined);
+    });
+  }
+  const standby = await send('POST');
+  assert.equal(standby[0], 403);
+  assert.equal(standby[1], 'private, no-store');
+  assert.equal(saved.size, 0);
+  assert.equal((await send('PUT'))[0], 200);
+  assert.deepEqual(await send('POST'), standby);
+  const result = await send('GET');
+  assert.deepEqual(JSON.parse(result[2]).report, { received: true, format: 'json', fields: ['transactionId', 'paymentLinkId', 'sum'] });
+  assert.equal((await send('DELETE'))[0], 200);
+  assert.deepEqual(await send('POST'), standby);
+  assert.equal((await send('GET'))[0], 410);
 });

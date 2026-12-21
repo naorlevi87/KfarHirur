@@ -10,9 +10,6 @@ const limit = 16384;
 class Rejection extends Error {
   constructor(code) { super('rejected'); this.code = code; }
 }
-export function responseCode(e) {
-  return e instanceof Rejection ? e.code : 503;
-}
 export async function inspectDelivery(req) {
   const mime = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const format = new Map([
