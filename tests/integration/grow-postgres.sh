@@ -32,10 +32,19 @@ select pg_reload_conf();
 create role anon;
 create role authenticated;
 create role service_role;
+create schema extensions;
+create extension pgcrypto schema extensions;
+-- Disposable stand-in for the Vault interface. Never deployed.
+create schema vault;
+create table vault.decrypted_secrets(decrypted_secret text, name text primary key);
+create function vault.create_secret(text,text) returns void language sql as $$
+  insert into vault.decrypted_secrets values ($1,$2)
+$$;
 SQL
 qa_database < supabase/migrations/20261221135903_grow_pending.sql
+qa_database < supabase/migrations/20261221142228_grow_writer.sql
 export QA_WRITER_PASSWORD="$(openssl rand -hex 32)"
-echo "alter role kh_grow_ingest login password '$QA_WRITER_PASSWORD';" | qa_database
+echo "alter role anon login password '$QA_WRITER_PASSWORD';" | qa_database
 export QA_PORT="$(docker port "$name" 5432/tcp | cut -d: -f2)"
 export NODE_EXTRA_CA_CERTS="$temp/server.crt"
 node tests/integration/grow-postgres.mjs

@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import postgres from 'postgres';
+import { Readable } from 'node:stream';
 import { pageId, readPendingDelivery } from './schema.js';
 
 // Only a trusted operator with the same private key and a known transaction
@@ -35,42 +35,48 @@ export async function pendingRecord(req, secret) {
   };
 }
 
-function storage(url) {
-  const config = new URL(url);
-  if (!['postgresql:', 'postgres:'].includes(config.protocol) ||
-      !/^kh_grow_ingest(?:\.[a-z0-9]+)?$/.test(config.username) ||
-      !config.password || config.search || config.hash) throw Error('Invalid inbox configuration');
-  const sql = postgres(url, {
-    max: 2, prepare: false, ssl: 'verify-full', connect_timeout: 3,
-    idle_timeout: 10, debug: false, onnotice() {},
-  });
-  return async row => {
-    // postgres.js resolves begin() only after the COMMIT reply.
-    return sql.begin(async tx => {
-      await tx`set local synchronous_commit = on`;
-      await tx`set local statement_timeout = '2500ms'`;
-      const [result] = await tx`
-        select kh_grow_private.enqueue(
-          ${row.page}::integer, ${row.transaction}::text, ${row.event}::text,
-          ${row.fields}::text[], ${row.signatureHint}::boolean
-        ) as outcome`;
-      return result?.outcome;
-    });
+const keyPattern = /^[a-f0-9]{64}$/;
+
+function writer(env, mode) {
+  const key = env.GROW_WRITER_KEY;
+  const apiKey = env.VITE_SUPABASE_ANON_KEY;
+  const origin = env.VITE_SUPABASE_URL;
+  if (!keyPattern.test(key ?? '') || !keyPattern.test(env.GROW_MATCH_KEY ?? '') ||
+      !apiKey || !/^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(origin ?? '')) return {};
+  const url = new URL('/rest/v1/rpc/kh_grow_receive_v1', origin);
+  return {
+    secret: Buffer.from(env.GROW_MATCH_KEY, 'hex'),
+    async write(row) {
+      const message = JSON.stringify({ ...row, aud: 'kh-grow-v1', mode, iat: Math.floor(Date.now() / 1000) });
+      const mac = createHmac('sha256', key).update(message).digest('hex');
+      const response = await fetch(url, {
+        method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5500),
+        headers: { apikey: apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, mac }),
+      });
+      if (!response.ok) return 'unavailable';
+      return response.json();
+    },
   };
 }
 
 export function configuredInbox(env) {
   if (env.VERCEL_ENV !== 'production' || env.GROW_PENDING_INGEST !== 'pending-v1') return null;
-  // A partial configuration must not fall back to diagnostics or an in-memory ack.
-  try {
-    if (env.GROW_DIAGNOSTIC_WINDOW || !/^[a-f0-9]{64}$/.test(env.GROW_MATCH_KEY ?? '')) return {};
-    return {
-      secret: Buffer.from(env.GROW_MATCH_KEY, 'hex'),
-      write: storage(env.GROW_INBOX_DATABASE_URL),
-    };
-  } catch {
-    return {};
-  }
+  if (env.GROW_DIAGNOSTIC_WINDOW) return {};
+  return writer(env, 'pending');
+}
+
+// Only accepts a fixed server-generated example. No caller-supplied fields.
+// Database rolls back both test writes before persisting a readiness timestamp.
+export async function checkWriter(env) {
+  if (env.VERCEL_ENV !== 'production' || env.GROW_PENDING_INGEST || env.GROW_DIAGNOSTIC_WINDOW) return false;
+  const inbox = writer(env, 'check');
+  if (!inbox.write) return false;
+  const input = Readable.from([Buffer.from(JSON.stringify({
+    paymentLinkId: pageId, transactionId: '99999999999999999999', statusCode: 'qa-' + randomUUID(),
+  }))]);
+  input.headers = { 'content-type': 'application/json' };
+  return await inbox.write(await pendingRecord(input, inbox.secret)) === 'checked';
 }
 
 export function createReceiver(fallback, inbox) {

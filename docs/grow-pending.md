@@ -34,26 +34,33 @@ It never uses the website database or Grow account.
 
 ## Deployment gates
 
-The migration creates a private schema with RLS and an initially NOLOGIN role.
-The role can execute enqueue only in that schema. No client table grants.
-Keep the writer separate from service_role and the database owner.
+The two migrations keep the writer role NOLOGIN and use a dedicated signed
+capability for the deployment. The public RPC is security invoker. Its private
+gateway verifies the HMAC, audience, time (60 seconds), operation and page
+before allowing a write. The browser key alone cannot authorize ingestion.
+These signatures authenticate Vercel to the inbox only. They do not identify
+Grow or verify any payment. The inbox can never read customer records.
 
-Before live activation, check the actual page's schema, event identifiers,
-success response and retry semantics. Establish a trusted independent source
-for missed deliveries and refunds. Arrange capacity monitoring, retention and
-manual reconciliation. For a known transaction from that source, derive the
-transaction tag in a trusted server process with transactionTag and the same
-private key, then compare candidates privately. Never use customer data in CLI
-arguments or publish the key. Guard the key across deployments and retention.
+Supabase Vault holds kh_grow_writer_v1 and kh_grow_match_v1. Their counterparts
+are GROW_WRITER_KEY and GROW_MATCH_KEY (Vercel sensitive, production only).
+Never put these keys in the browser, log them, or use a service role key.
+Rotate the writer key in both locations together. Retain the matching key
+across deployments and for the life of the pending records. Operators can
+match a known transaction in a trusted server process using transactionTag.
 
-Server-only configuration is GROW_INBOX_DATABASE_URL (dedicated kh_grow_ingest
-Postgres login with certificate verification, no query options) and
-GROW_MATCH_KEY (32 random bytes encoded as lowercase hex). Use a secret manager.
-No VITE_ variables. Before enabling, verify TLS, the restricted role and a
-synthetic commit/retry in the intended environment. The production switch is
-GROW_PENDING_INGEST=pending-v1. Never combine with GROW_DIAGNOSTIC_WINDOW.
+The readiness check creates its own fixed-schema example on the server,
+signs it and exercises insertion and duplicate detection within a subtransaction.
+Both are rolled back before updating the separate last_synthetic_check timestamp
+in kh_grow_private.writer_control. No real payment or HTTP request body is used.
+The integration test uses disposable local stand-ins for Vault and PostgREST.
 
-To disable, remove the switch and redeploy. Verify disabled GET, rejected
-POST and no new rows. Disable writer login and close its sessions if required.
-Keep pending records intact for review. Do not leave a live provider pointing
-at a disabled receiver without an independent recovery path.
+Before enabling, verify the actual callback fields, retry contract, stable
+event IDs, reconciliation, retention and capacity monitoring. No counting.
+Both the private allow_pending flag and production GROW_PENDING_INGEST=pending-v1
+must be explicitly enabled. Keep GROW_DIAGNOSTIC_WINDOW unset. No privileged
+DB login or connection string is needed.
+
+To disable, set allow_pending to false first, remove the deployment switch and
+redeploy. Verify disabled GET, rejected POST and no new rows. Retain pending
+records for review. Coordinate any disconnection with the sender to avoid
+missing notifications.

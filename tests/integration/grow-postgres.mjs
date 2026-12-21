@@ -1,20 +1,33 @@
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import postgres from 'postgres';
-import { transactionTag } from '../../server/grow/inbox.js';
+import { checkWriter, transactionTag } from '../../server/grow/inbox.js';
 
 const { QA_PORT: port, QA_WRITER_PASSWORD: password, POSTGRES_PASSWORD } = process.env;
 assert.ok(/^\d+$/.test(port) && password && POSTGRES_PASSWORD);
 const local = '127.0.0.1:' + port + '/postgres';
-const writer = 'postgres://kh_grow_ingest:' + password + '@' + local;
+const writer = 'postgres://anon:' + password + '@' + local;
 const options = { ssl: 'verify-full', max: 1 };
 const sql = postgres('postgres://postgres:' + POSTGRES_PASSWORD + '@' + local, options);
-const limited = postgres(writer, options);
-const key = randomBytes(32);
+const limited = postgres(writer, { ...options, max: 5 });
+const [keys] = await sql`select jsonb_object_agg(name,decrypted_secret) as dict from vault.decrypted_secrets`;
+const key = Buffer.from(keys.dict.kh_grow_match_v1, 'hex');
+async function rpc(message, mac) {
+  const [row] = await limited`select public.kh_grow_receive_v1(${message},${mac}) as outcome`;
+  return row.outcome;
+}
+// Simulate only the PostgREST transport. All checks and writes use Postgres.
+globalThis.fetch = async (url, opts) => {
+  assert.equal(url.pathname, '/rest/v1/rpc/kh_grow_receive_v1');
+  const {message,mac} = JSON.parse(opts.body);
+  assert.doesNotMatch(message,/NO_PRIVATE_TEXT|481263990012|payerName|transactionToken/);
+  return Response.json(await rpc(message,mac));
+};
 Object.assign(process.env, {
   VERCEL_ENV: 'production', GROW_MATCH_KEY: key.toString('hex'),
-  GROW_PENDING_INGEST: 'pending-v1', GROW_INBOX_DATABASE_URL: writer,
+  GROW_PENDING_INGEST: 'pending-v1', GROW_WRITER_KEY: keys.dict.kh_grow_writer_v1,
+  VITE_SUPABASE_ANON_KEY:'local', VITE_SUPABASE_URL:'https://exampleexampleexampl.supabase.co',
   GROW_DIAGNOSTIC_WINDOW: '',
 });
 const { default: handler } = await import('../../api/grow/fundraising.js');
@@ -52,7 +65,16 @@ try {
   }
   await assert.rejects(limited`select * from kh_grow_private.pending`, {code:'42501'});
   await assert.rejects(limited`delete from kh_grow_private.pending`, {code:'42501'});
-  await assert.rejects(limited`select kh_grow_private.enqueue(123,repeat('a',64),repeat('b',64),array['transactionId','paymentLinkId'],false)`, {code:'23514'});
+  await assert.rejects(limited`select kh_grow_private.enqueue(123,repeat('a',64),repeat('b',64),array['transactionId','paymentLinkId'],false)`, {code:'42501'});
+  assert.equal(await rpc('{}','0'.repeat(64)), 'denied');
+  const expired = JSON.stringify({mode:'check',aud:'kh-grow-v1',page:3228720,iat:1});
+  assert.equal(await rpc(expired,createHmac('sha256',process.env.GROW_WRITER_KEY).update(expired).digest('hex')), 'denied');
+  await send(sample,503);
+  assert.equal(await checkWriter({...process.env,GROW_PENDING_INGEST:''}),true);
+  await count(0);
+  assert.ok((await sql`select last_synthetic_check from kh_grow_private.writer_control`)[0].last_synthetic_check);
+  await sql`update kh_grow_private.writer_control set allow_pending=true`;
+  console.log('PASS missing/expired signature, database gate, isolated rollback and separate receipt');
   await send({...sample,paymentLinkId:undefined},422);
   await send({...sample,paymentLinkId:'999'},422);
   await send({...sample,transactionId:undefined},422);

@@ -24,10 +24,14 @@ test('preview and missing/unsafe config cannot enable durable ingestion', () => 
   const env = { VERCEL_ENV: 'production', GROW_PENDING_INGEST: 'pending-v1', GROW_MATCH_KEY: secret.toString('hex') };
   assert.equal(configuredInbox({ ...env, VERCEL_ENV:'preview' }), null);
   assert.equal(configuredInbox({ VERCEL_ENV:'production' }), null);
-  for (const url of [undefined, 'postgres://postgres:a@localhost/db', 'postgres://kh_grow_ingest:x@localhost/db?sslmode=disable']) {
-    assert.equal(configuredInbox({ ...env, GROW_INBOX_DATABASE_URL:url }).write, undefined);
+  const full = { ...env, GROW_WRITER_KEY: randomBytes(32).toString('hex'), VITE_SUPABASE_ANON_KEY: 'local',
+    VITE_SUPABASE_URL: 'https://exampleexampleexampl.supabase.co' };
+  assert.equal(typeof configuredInbox(full).write, 'function');
+  for (const url of [undefined, 'http://localhost', 'https://other.invalid', full.VITE_SUPABASE_URL + '/redirect']) {
+    assert.equal(configuredInbox({ ...full, VITE_SUPABASE_URL:url }).write, undefined);
   }
-  assert.equal(configuredInbox({ ...env, GROW_DIAGNOSTIC_WINDOW:'{}' }).write, undefined);
+  assert.equal(configuredInbox({ ...full, GROW_WRITER_KEY:undefined }).write, undefined);
+  assert.equal(configuredInbox({ ...full, GROW_DIAGNOSTIC_WINDOW:'{}' }).write, undefined);
 });
 
 test('binding, ambiguity and limits are enforced before any write', async () => {
