@@ -48,6 +48,15 @@
   margin-bottom: 0;
 }
 
+/* Both voices occupy the same cell so changing the copy never shifts the
+   film, counter or buttons. Only the active voice is visible and announced. */
+.kig-heroCopy, .kig-cta :is(.kig-donateBtn,.kig-visitBtn) { display:grid; }
+.kig-cta :is(.kig-donateBtn,.kig-visitBtn) { align-items:center; }
+.kig-heroCopy > div, .kig-cta a > span { grid-area:1 / 1; }
+.kig-heroCopy > [aria-hidden], .kig-cta a > [aria-hidden] { visibility:hidden; }
+.kig-page { overflow-anchor:none; }
+.kig-page .kig-total bdi { color:inherit; }
+
 /* ── Block 2: CTA + total ────────────────────────────── */
 
 .kig-cta {

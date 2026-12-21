@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import naor from '../assets/art/paper-n4.webp';
 import shay from '../assets/art/paper-s10.webp';
 import { createChoreography, shuffled } from './ArtChoreography.js';
-import { sceneText, sceneLabels, sceneLayout, isControl } from './ArtScene.js';
+import { paperScroll, sceneText, sceneLabels, sceneLayout, isControl } from './ArtScene.js';
 
 const PALETTES = {
   naor: { url: naor, paper: '#9faaf1', rgb: '159,170,241' },
@@ -30,7 +30,7 @@ function paint(ctx, mode, w, h, scroll) {
   if (image?.naturalWidth) {
     const iw = Math.min(w, 800), ih = iw * image.naturalHeight / image.naturalWidth;
     const x = (w - iw) / 2;
-    for (let y = -(scroll % ih); y < h; y += ih) ctx.drawImage(image, x, y, iw, ih);
+    for (let y = -((scroll % ih + ih) % ih); y < h; y += ih) ctx.drawImage(image, x, y, iw, ih);
   }
   const veil = ctx.createLinearGradient(0, 0, w, 0);
   for (const [at, alpha] of [[0,.20],[.27,.50],[.73,.50],[1,.20]]) veil.addColorStop(at, `rgba(${rgb},${alpha})`);
@@ -100,7 +100,9 @@ function releaseWords(root,incoming,plan,count=plan.count,slotOffset=0) {
   const elements=sceneText(scope,bounds);
   const groups=elements.filter(el=>!el.closest('h1,h2,h3,a,button,[data-stay-readable]')&&el.animate&&visibleBounds(el,bounds)&&el.textContent.trim()).map(el=>({
     el,style:getComputedStyle(el),pieces:collectWords(el,bounds).filter(w=>textIsVisible(el,w.r)),
-  })).filter(g=>g.pieces.length>0&&g.pieces.length<=60&&g.pieces.length===Array.from(g.el.textContent.matchAll(/\S+/gu)).length);
+  })).filter(g=>g.pieces.length && (g.el.closest('[data-voice-reading]')
+    ? Boolean(CSS.highlights && window.Highlight)
+    : g.pieces.length<=60 && g.pieces.length===Array.from(g.el.textContent.matchAll(/\S+/gu)).length));
   // Every visible candidate is eligible. Pick different elements first, then
   // fill remaining slots from the other words. This stays independent of copy length.
   const candidates=groups.flatMap(group=>group.pieces.map((word,index)=>({
@@ -121,13 +123,14 @@ function releaseWords(root,incoming,plan,count=plan.count,slotOffset=0) {
     if(!selected.includes(c))selected.push(c);
   }
   if(!selected.length)return null;
-  const heroes=[],anims=[],hidden=[],excluded=new Set();
+  const heroes=[],anims=[],hidden=[],excluded=new Set(),reserved=[];
   const layer=document.createElement('div');
   layer.className='art-copy-fragments';layer.setAttribute('aria-hidden','true');
   root.appendChild(layer);
   selected.forEach((c,i)=>{c.slot=slotOffset+i;});
   for(const group of usedGroups){
     const {el,style,pieces}=group;
+    const reading=el.closest('[data-voice-reading]');
     const chosen=selected.filter(c=>c.group===group).sort((a,b)=>b.index-a.index);
     for(const {word,index,glyphs,slot} of chosen){
       const options=glyphs.filter(g=>/\p{L}/u.test(g.segment));
@@ -138,12 +141,14 @@ function releaseWords(root,incoming,plan,count=plan.count,slotOffset=0) {
         range.setStart(word.node,word.start+start);range.setEnd(word.node,word.start+end);
         const r=range.getBoundingClientRect();
         const text=word.text.slice(start,end);
+        if(hero && reading)reserved.push(range);
         if(hero)heroes.push({text,r,slot,fontFamily:style.fontFamily,fontSize:style.fontSize,fontWeight:style.fontWeight,color:style.color});
         segments.push({text,r,hero});
       };
       add(0,g.index);add(g.index,g.index+g.segment.length,true);add(g.index+g.segment.length,word.text.length);
       pieces.splice(index,1,...segments);
     }
+    if(reading)continue;
     // CTA buttons have independent movement; letters are taken from the remaining visible copy.
     excluded.add(el);
     el.dataset.artFragmented='true';
@@ -167,9 +172,15 @@ function releaseWords(root,incoming,plan,count=plan.count,slotOffset=0) {
       anims.push(span.animate(frames,{duration:incoming?1030:830,delay:(i%9)*47,easing:'cubic-bezier(.25,.65,.3,1)',fill:'both'}));
     });
   }
+  // Only lift the selected letters in a long passage. This works on a
+  // partially visible paragraph and leaves the rest of its lines readable.
+  if(reserved.length)CSS.highlights.set('voice-letter',new Highlight(...reserved));
   let cleaned=false;
   const clean=()=>{
-    if(cleaned)return;cleaned=true;hidden.forEach(a=>a.cancel());anims.forEach(a=>a.cancel());excluded.forEach(el=>delete el.dataset.artFragmented);layer.remove();
+    if(cleaned)return;
+    cleaned=true;
+    if(reserved.length)CSS.highlights.delete('voice-letter');
+    hidden.forEach(a=>a.cancel());anims.forEach(a=>a.cancel());excluded.forEach(el=>delete el.dataset.artFragmented);layer.remove();
   };
   return {excluded,clean,heroes:heroes.sort((a,b)=>a.slot-b.slot)};
 }
@@ -340,11 +351,25 @@ function animateNarrator(el,incoming) {
 
 function animateCopy(root, incoming, exclude, plan) {
   const bounds=root.getBoundingClientRect();
-  const narrator=root.querySelector('.cs-art-name');
+  const narrator=root.querySelector('.cs-art-name--'+root.dataset.consciousnessMode);
   const elements=[...new Set([narrator,...sceneLabels(root,bounds)])].filter(Boolean);
   return elements.map((el, i) => {
-    if(el.closest('h1,h2,h3,[data-stay-readable]'))return;
     if(exclude?.has(el)&&!isControl(el))return;
+    if(el.closest('[data-voice-reading]'))return;
+    if(el.matches('[data-voice-copy]')){
+      // Never crossfade two different sentences in the same space. Finish
+      // folding the old lines before React changes their content.
+      const y=el.getBoundingClientRect().top / bounds.height;
+      const button=el.classList.contains('art-button-label');
+      const delay=button?0:Math.max(0,Math.min(1,y))*140;
+      const flat={opacity:1,transform:'translateY(0) rotateX(0deg)'};
+      const edge={opacity:0,transform:incoming?'translateY(6px) rotateX(-40deg)':'translateY(-6px) rotateX(40deg)'};
+      return el.animate(incoming?[edge,flat]:[flat,edge],{
+        duration:button?190:420,delay:incoming?delay:(button?1090:720+delay),
+        easing:'ease-in-out',fill:'both',
+      });
+    }
+    if(el.closest('h1,h2,h3,[data-stay-readable]'))return;
     if(!isControl(el)&&el.closest('a[href],button,[role=button]')&&!el.matches('.cs-art-name'))return;
     if(el.classList.contains('cs-art-name')) return animateNarrator(el,incoming);
     if(isControl(el)) {
@@ -371,7 +396,8 @@ function animateCopy(root, incoming, exclude, plan) {
 // Keep copy legible as the local paper changes, independently of the React mode.
 function localInk(root,from) {
   const saved=new Map();
-  const extras='.site-identity-subtitle,.site-hamburger,.cs-sublabel,.cs-toggle,.cs-art-name,.site-identity-wordmark,svg text,.art-foreground-letter,.art-copy-fragment';
+  const reading=root.querySelector('[data-voice-reading]');
+  const extras='[data-reading-out] p,[data-stay-readable],.site-identity-subtitle,.site-hamburger,.cs-sublabel,.cs-toggle,.cs-art-name,.site-identity-wordmark,svg text,.art-foreground-letter,.art-copy-fragment';
   let elements=[];
   let last=-100,refresh=-Infinity;
   return {
@@ -381,14 +407,15 @@ function localInk(root,from) {
       if(!elements.length||now-refresh>180){elements=[...new Set([...sceneLabels(root,bounds),...root.querySelectorAll(extras)])];refresh=now;}
       for(const el of elements){
         if(!el.isConnected)continue;
-        if(el.closest('.tl-preview,.kig-share-card'))continue;
+        if(el.closest('.tl-preview,.kig-share-card,[data-stay-readable] bdi'))continue;
         const r=el.getBoundingClientRect();
         if(!r.width||!r.height||r.bottom<bounds.top||r.top>bounds.bottom)continue;
         const x=Math.max(0,Math.min(mw-1,Math.floor((r.left+r.width/2-bounds.left)/bounds.width*mw)));
         const y=Math.max(0,Math.min(mh-1,Math.floor((r.top+r.height/2-bounds.top)/bounds.height*mh)));
         const a=smooth((threshold-values[y*mw+x]+edge)/(2*edge));
         const light=from==='naor'?1-a:a;
-        const mix=el.matches('h1,h2,h3,.hp-cta,.art-button-label') ? smooth((light-.38)/.24) : light;
+        const mix=reading ? smooth((light-.42)/.16)
+          : el.matches('h1,h2,h3,.hp-cta,.art-button-label') ? smooth((light-.38)/.24) : light;
         const blend=(a,b)=>a.map((v,i)=>Math.round(v+(b[i]-v)*mix)).join(',');
         const ink='rgb('+blend([255,255,255],[23,26,72])+')';
         // The opposite halo keeps the moving ink readable during its brief
@@ -401,6 +428,10 @@ function localInk(root,from) {
         if(el.matches('.site-identity-wordmark'))props.filter='invert('+(1-mix)+')';
         if(el.matches('svg text')){props.fill=ink;if(!el.closest('.tl-node'))props.stroke='rgba('+rgb+',.82)';}
         if(!el.matches('svg text,.site-identity-wordmark,.site-hamburger,.cs-toggle'))props['text-shadow']='0 0 2px '+outline+', 0 0 4px '+outline;
+        if(reading && el.matches('[data-voice-copy], [data-stay-readable], .art-foreground-letter')){
+          const contrast=mix>.5?'rgb(225 231 255 / .8)':'rgb(64 16 0 / .88)';
+          props['text-shadow']+=', 0 1px 3px '+contrast;
+        }
         if(el.matches('p,blockquote,li'))props['text-shadow']+=', 0 0 5px rgba('+rgb+',.95), 0 0 12px rgba('+rgb+',.85)';
         if(!saved.has(el))saved.set(el,new Map());
         for(const [key,value] of Object.entries(props)){
@@ -411,6 +442,57 @@ function localInk(root,from) {
       }
     },
     clean(){for(const [el,props] of saved)for(const [key,[value,priority]] of props){if(value)el.style.setProperty(key,value,priority);else el.style.removeProperty(key);}saved.clear();}
+  };
+}
+
+// Let the new lines take over the visible slice of the essay in reading
+// order. The two soft edges never overlap. Both are in viewport coordinates,
+// independent of how much taller one narrator's text is.
+function turnReadingPage(root,scroll) {
+  const article=scroll?.querySelector('[data-voice-reading]');
+  if(!article)return;
+  const before=article.getBoundingClientRect(), view=scroll.getBoundingClientRect();
+  if(before.bottom<=view.top || before.top>=view.bottom)return;
+  if(!CSS.supports('mask-image', 'linear-gradient(black, transparent)'))return;
+  const old=article.cloneNode(true);
+  old.removeAttribute('data-voice-reading');
+  old.setAttribute('data-reading-out','');
+  old.setAttribute('aria-hidden','true');
+  const frame=document.createElement('div');
+  frame.inert=true;
+  Object.assign(frame.style,{position:'absolute',inset:'0',top:view.top-root.getBoundingClientRect().top+'px',
+    overflow:'hidden',pointerEvents:'none',zIndex:2});
+  Object.assign(old.style,{position:'absolute',top:before.top-view.top+'px',
+    left:before.left-view.left+'px',width:before.width+'px'});
+  frame.append(old);
+  return ()=>{
+    root.append(frame);
+    const after=article.getBoundingClientRect();
+    const height=view.height;
+    const feather=38;
+    const edge=(node,top,out)=>{
+      const start=view.top-top;
+      node.style.maskImage=out
+        ? 'linear-gradient(transparent 50%, black calc(50% + 38px))'
+        : 'linear-gradient(black calc(50% - 38px), transparent 50%)';
+      const half=Math.max(before.height,after.height)+height+feather;
+      node.style.maskSize='100% '+(2*half)+'px';
+      node.style.maskRepeat='no-repeat';
+      return node.animate([start-half-feather,start-half+height+feather].map(y=>({maskPosition:'0 '+y+'px'})),
+        {duration:760,easing:'cubic-bezier(.34,.14,.36,1)',fill:'both'});
+    };
+    const out=edge(old,before.top,true);
+    const enter=edge(article,after.top,false);
+    const clean=()=>{
+      if(!frame.parentNode)return;
+      frame.remove();
+      enter.cancel();out.cancel();
+      article.style.removeProperty('mask-image');
+      article.style.removeProperty('mask-size');
+      article.style.removeProperty('mask-repeat');
+    };
+    enter.onfinish=clean;
+    return clean;
   };
 }
 
@@ -454,23 +536,32 @@ function touchSpark(root,to,touch) {
 }
 
 export function changeConsciousness({root, canvas, scrollElement, from, to, commit, touch}) {
+  function immediate(){
+    const layout=root?.querySelector('[data-voice-reading]') && sceneLayout(root,scrollElement);
+    if(layout){
+      flushSync(commit);
+      layout.preserveScroll();
+    } else commit();
+    return () => {};
+  }
   if (!root || !canvas || !images[from]?.complete || !images[to]?.complete ||
       !images[from]?.naturalWidth || !images[to]?.naturalWidth ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches) { commit(); return () => {}; }
+      matchMedia('(prefers-reduced-motion: reduce)').matches) return immediate();
   const ctx=canvas.getContext('2d',{alpha:false});
-  if(!ctx){commit();return ()=>{};}
+  if(!ctx)return immediate();
   const target=document.createElement('canvas'), mask=document.createElement('canvas');
   const oldArt=document.createElement('canvas'), newArt=document.createElement('canvas');
   const tc=target.getContext('2d'), mc=mask.getContext('2d');
   const oc=oldArt.getContext('2d'), nc=newArt.getContext('2d');
-  if(!tc||!mc||!oc||!nc){commit();return ()=>{};}
+  if(!tc||!mc||!oc||!nc)return immediate();
   const plan=createChoreography();
   const ink=localInk(root,from);
   const spark=touchSpark(root,to,touch);
   let fragments=null, flights=[], outgoing=[], incomingEffects=[], frame, switched=false, ended=false, w=0,h=0,mw=0,mh=0,values,pixels;
   const start=performance.now(), duration=4000;
   let lastScroll=scrollElement?.scrollTop||0, cachedScroll=null;
-  const clearSpatial=()=>{fragments?.clean();fragments=null;flights.forEach(f=>f?.clean());flights=[];};
+  let finishReading;
+  const clearSpatial=()=>{finishReading?.();fragments?.clean();fragments=null;flights.forEach(f=>f?.clean());flights=[];};
   const onTimelineMove=e=>{if(e.target.closest?.(".tl-feature")&&!e.target.closest?.(".tl-preview"))clearSpatial();};
   root.addEventListener("pointerdown",onTimelineMove,true);
   root.addEventListener("wheel",onTimelineMove,true);
@@ -479,6 +570,7 @@ export function changeConsciousness({root, canvas, scrollElement, from, to, comm
     ended=true;
     cancelAnimationFrame(frame);
     if(!switched){switched=true;commit();}
+    finishReading?.();
     canvas.hidden=true;
     root.removeEventListener('pointerdown',onTimelineMove,true);
     root.removeEventListener('wheel',onTimelineMove,true);
@@ -520,8 +612,10 @@ export function changeConsciousness({root, canvas, scrollElement, from, to, comm
       fragments?.clean();
       flights.forEach(f=>f?.clean());
       const layout=sceneLayout(root,scrollElement);
+      const turn=turnReadingPage(root,scrollElement);
       flushSync(commit);
       layout.preserveScroll?.();
+      finishReading=turn?.();
       lastScroll=scrollElement?.scrollTop||0;
       fragments=releasePage(root,true,plan);
       flights=(fragments?.heroes??[]).map(hero=>flyLetter(root,hero,true,plan)).filter(Boolean);
@@ -538,8 +632,9 @@ export function changeConsciousness({root, canvas, scrollElement, from, to, comm
     }
     const scroll=scrollElement?.scrollTop||0;
     if(scroll!==lastScroll){ if(Math.abs(scroll-lastScroll)>2)clearSpatial(); lastScroll=scroll; }
-    if(cachedScroll!==scroll){
-      paint(oc,from,w,h,scroll);paint(nc,to,w,h,scroll);cachedScroll=scroll;
+    const paper=paperScroll(scrollElement);
+    if(cachedScroll!==paper){
+      paint(oc,from,w,h,paper);paint(nc,to,w,h,paper);cachedScroll=paper;
     }
     ctx.drawImage(oldArt,0,0);
     tc.globalCompositeOperation='copy';tc.drawImage(newArt,0,0);

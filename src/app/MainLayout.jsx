@@ -13,6 +13,7 @@ import { useAppContext } from './appState/useAppContext.js';
 import '../styles/app/PublicArtTheme.css';
 import "./momentWave.css";
 import { preloadArt, changeConsciousness } from './ArtTransition.js';
+import { paperScroll } from './ArtScene.js';
 import { ArtMotifs } from './ArtMotifs.jsx';
 export function MainLayout() {
   const { locale, mode, setMode } = useAppContext();
@@ -39,10 +40,11 @@ export function MainLayout() {
     if (!el) return;
     const previous = previousLocation.current;
     if (previous && previous.pathname !== pathname) {
+      delete el.dataset.paperOffset;
       el.scrollTop = navigationType === 'POP' ? (scrollPositions.current.get(key) ?? 0) : 0;
     }
     previousLocation.current = { pathname, key };
-    rootRef.current?.style.setProperty('--art-scroll', `${-el.scrollTop}px`);
+    rootRef.current?.style.setProperty('--art-scroll', `${-paperScroll(el)}px`);
     const remember = () => scrollPositions.current.set(key, el.scrollTop);
     // Clicking a newly scrolled-into-view link can precede the scroll event.
     el.addEventListener('scroll', remember, { passive: true });
@@ -65,7 +67,7 @@ export function MainLayout() {
   }, [onTimeline, setMode]);
   useEffect(() => () => { stopTransition.current?.(); }, []);
   useEffect(() => { stopTransition.current?.(); stopTransition.current=null; }, [pathname]);
-  const onScroll = () => rootRef.current?.style.setProperty('--art-scroll', `${-(scrollRef.current?.scrollTop ?? 0)}px`);
+  const onScroll = () => rootRef.current?.style.setProperty('--art-scroll', `${-paperScroll(scrollRef.current)}px`);
   const changeMode = (event) => {
     const root = rootRef.current;
     const from = root.dataset.consciousnessMode;

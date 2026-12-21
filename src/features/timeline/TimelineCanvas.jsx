@@ -8,6 +8,7 @@ import { useRef, useCallback, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { CANVAS_W, CANVAS_H, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP } from './timelineData.js';
 import { clampPan } from './timelineUtils.js';
+import { TimelineBrushOverlay } from './TimelineBrushOverlay.jsx';
 
 export function TimelineCanvas({ worldX, worldY, worldScale, children, inactive, onBgClick, onZoom }) {
   const containerRef = useRef(null);
@@ -152,6 +153,7 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, inactive,
       onPointerCancel={handlePointerUp}
     >
 
+      <TimelineBrushOverlay worldX={worldX} worldY={worldY} worldScale={worldScale} />
       <motion.div
         className="tl-canvas"
         style={{

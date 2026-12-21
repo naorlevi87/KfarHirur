@@ -108,9 +108,9 @@ export function assignLabelFlips(items, scale) {
 
 // Screen-space placement. Keep all points; choose unobstructed text slots first.
 // If a label cannot fit, the point remains focusable and available in the nearby list.
-export function layoutTimelineLabels(items, scale, config) {
+export function layoutTimelineLabels(items, scale, config, view) {
   const points = items.map(item => ({item, x:item.x*scale, y:item.y*scale,
-    r:config[item.grade]?.nodeR ?? 6.5, size:config[item.grade]?.labelSize ?? 13.5}));
+    r:config[item.grade]?.nodeR ?? 6.5, size:17}));
   const placed = [];
   const result = new Map();
   const intersects = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -118,14 +118,20 @@ export function layoutTimelineLabels(items, scale, config) {
     const {item,x,y,r,size}=point;
     const {nx,ny}=getOutwardNormal(item.x,item.y,item.tx,item.ty);
     const preferred=nx>=0?1:-1;
-    const width=Math.max(14,estimateLabelBox(item.content.title??'',size).w*1.12);
+    const width=view?.widths.get(item.id) || Math.max(14,estimateLabelBox(item.content.title??'',size).w*1.12);
     const height=size*1.35;
     let slot=null;
-    for (const shift of [0,-18,18,-34,34,-50,50]) {
+    for (const shift of [0,-16,16,-29,29,-44,44,-60,60]) {
       for (const side of [preferred,-preferred]) {
-        const dx=side*(r+5),dy=(side===preferred?ny:-ny)*11+shift;
+        const dx=side*(r+6),dy=(side===preferred?ny:-ny)*11+shift;
         const left=x+dx+(side<0?-width:0);
         const rect={left:left-3,right:left+width+3,top:y+dy-height/2-2,bottom:y+dy+height/2+2};
+        // Resolve the screen edge and other labels in one pass. Flipping a
+        // single label after layout can put it on top of its neighbour.
+        if (view && x+view.x>=0 && x+view.x<=view.width &&
+            (rect.left+view.x<3 || rect.right+view.x>view.width-3)) continue;
+        if (view && y+view.y>=0 && y+view.y<=view.height &&
+            (rect.top+view.y<0 || rect.bottom+view.y>view.height)) continue;
         if (placed.some(b=>intersects(rect,b))) continue;
         if(points.some(p=>p!==point && intersects(rect,{left:p.x-p.r-2,right:p.x+p.r+2,top:p.y-p.r-2,bottom:p.y+p.r+2}))) continue;
         slot={side,dy,visible:true};placed.push(rect);break;

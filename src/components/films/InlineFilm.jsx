@@ -48,7 +48,7 @@ export function InlineFilm({ videoId, poster, title }) {
         referrerPolicy="strict-origin-when-cross-origin"
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
         allowFullScreen
-      /> : <button type="button" className="film-poster" ref={posterButton} onClick={open}>
+      /> : <button type="button" className="film-poster" data-art-ignore ref={posterButton} onClick={open}>
         <img src={poster} alt="" loading="lazy" />
         <span><i className="film-play" aria-hidden="true" />{title}</span>
       </button>}

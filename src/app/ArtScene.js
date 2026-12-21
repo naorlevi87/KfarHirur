@@ -39,12 +39,26 @@ export function sceneLayout(root,scroll){
   const elements=new Set([...sceneLabels(scroll,bounds),...Array.from(scroll.querySelectorAll(MEDIA)).filter(el=>!el.closest('.tl-feature')&&sceneVisible(el,bounds))]);
   const snapshots=new Map();
   for(const el of elements){
-    if(!el.closest('.tl-feature')&&!el.closest('.tl-preview'))snapshots.set(el,el.getBoundingClientRect());
+    if(!el.closest('.tl-feature,.tl-preview,[data-voice-copy],[data-stay-readable]'))snapshots.set(el,el.getBoundingClientRect());
   }
+  // A paragraph index is not a reading position in another narrator's essay.
+  // Preserve the introduction and the first film below the essay as anchors.
+  const reading=scroll.querySelector('[data-voice-reading]');
+  const before=reading?.getBoundingClientRect();
+  const paper=paperScroll(scroll);
   const anchor=[...snapshots].filter(([,r])=>r.bottom>bounds.top+12&&r.top<bounds.top+180&&r.height>15)
     .sort((a,b)=>Math.abs(a[1].top-bounds.top)-Math.abs(b[1].top-bounds.top))[0];
   return {
     preserveScroll(){
+      if(reading?.isConnected){
+        const after=reading.getBoundingClientRect();
+        const fraction=readingProgress(before, bounds);
+        scroll.scrollTop+=after.top-before.top+fraction*(after.height-before.height);
+        // Keep the paper and its animated motifs registered across the reflow.
+        scroll.dataset.paperOffset=String(paper-scroll.scrollTop);
+        root.style.setProperty('--art-scroll',-paper+'px');
+        return;
+      }
       if(!anchor||scroll.scrollTop<30||!anchor[0].isConnected)return;
       const delta=anchor[0].getBoundingClientRect().top-anchor[1].top;
       if(Math.abs(delta)>1&&Math.abs(delta)<bounds.height)scroll.scrollTop+=delta;
@@ -65,4 +79,18 @@ export function sceneLayout(root,scroll){
       return animations;
     }
   };
+}
+
+export function readingProgress(article, viewport){
+  const range=article.height-viewport.height;
+  if(range<=0){
+    // On tall tablets both ends may be visible at once.
+    if(article.top>=viewport.top && article.top+article.height<=viewport.top+viewport.height)return .5;
+    return article.top<viewport.top ? 1 : 0;
+  }
+  return Math.min(1,Math.max(0,(viewport.top-article.top)/range));
+}
+
+export function paperScroll(scroll){
+  return scroll ? scroll.scrollTop + Number(scroll.dataset.paperOffset || 0) : 0;
 }

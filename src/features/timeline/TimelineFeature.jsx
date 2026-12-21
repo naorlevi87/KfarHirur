@@ -3,7 +3,7 @@
 // Zoom is continuous — items filter by ITEM_GRADE_CONFIG[item.grade].minScale vs currentScale.
 // Teasers stay beside their node as the user pans or zooms.
 
-import { useEffect, useState, useLayoutEffect, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useState, useLayoutEffect, useRef, useCallback } from 'react';
 import { animate, useMotionValue } from 'motion/react';
 import { useNavigate, useLocation, useOutletContext } from 'react-router-dom';
 import { useAppContext } from '../../app/appState/useAppContext.js';
@@ -208,11 +208,48 @@ export function TimelineFeature({ initialSlug = null }) {
     return () => document.removeEventListener('click', closeOnOutsideClick, true);
   }, [previewId, expanded]);
 
-  const visibleItems = spaceTimelinePoints(items.filter(item => {
+  const visibleItems = useMemo(() => spaceTimelinePoints(items.filter(item => {
     const conf = ITEM_GRADE_CONFIG[item.grade ?? 1] ?? ITEM_GRADE_CONFIG[1];
     return conf.minScale <= currentScale;
-  }), currentScale, spine);
+  }), currentScale, spine), [items, currentScale]);
   const layouts = layoutTimelineLabels(visibleItems, currentScale, ITEM_GRADE_CONFIG);
+  // Measure Alef after it loads. Update SVG attributes in camera coordinates
+  // without a React render or another text measurement on every pan frame.
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    if (!map || !visibleItems.length) return;
+    const labels = [...map.querySelectorAll('.tl-node-title')];
+    const widths = new Map();
+    const view = { widths, width:map.clientWidth, height:map.clientHeight };
+    let active = true;
+    function place() {
+      view.x = worldX.get();
+      view.y = worldY.get();
+      const slots = layoutTimelineLabels(visibleItems, worldScale.get(), ITEM_GRADE_CONFIG, view);
+      labels.forEach((label, index) => {
+        const item = visibleItems[index];
+        const slot = slots.get(item.id);
+        const r = ITEM_GRADE_CONFIG[item.grade].nodeR;
+        label.setAttribute('visibility', slot.visible ? 'visible' : 'hidden');
+        label.setAttribute('x', item.x + slot.side*(r+6));
+        label.setAttribute('y', item.y + slot.dy);
+        label.setAttribute('text-anchor',slot.side>0?'end':'start');
+      });
+    }
+    function measure() {
+      if (!active) return;
+      view.width=map.clientWidth;
+      view.height=map.clientHeight;
+      labels.forEach((label,i) => widths.set(visibleItems[i].id,label.getComputedTextLength()));
+      place();
+    }
+    measure();
+    document.fonts.ready.then(measure);
+    const resize = new ResizeObserver(measure);
+    resize.observe(map);
+    const stops = [worldX,worldY,worldScale].map(value => value.on('change',place));
+    return () => { active=false; resize.disconnect(); stops.forEach(stop => stop()); };
+  }, [visibleItems,worldX,worldY,worldScale]);
   const crowded = visibleItems.filter(item => {const l=layouts.get(item.id); return l.near || !l.visible;});
   const previewItem = expandedItem ?? visibleItems.find(i => i.id === previewId);
 
@@ -234,7 +271,6 @@ export function TimelineFeature({ initialSlug = null }) {
             key={item.id}
             item={item}
             worldScale={worldScale}
-            worldX={worldX}
             labelLayout={layouts.get(item.id)}
             onTap={handleNodeTap}
             selected={previewId === item.id}

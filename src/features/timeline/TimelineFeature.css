@@ -469,6 +469,8 @@
 /* Two registered papers live under the same motif canvases. Only their mix changes. */
 .main-layout.main-layout--art:has(.tl-feature) {
   background-color:#9faaf1;
+  background-size:100% 100%,min(100%,800px) auto;
+  background-position:center top; background-repeat:no-repeat,repeat-y;
   background-image:linear-gradient(90deg,#9faaf133,#9faaf180 27%,#9faaf180 73%,#9faaf133), url('../../assets/art/paper-n4.webp');
 }
 .main-layout--art:has(.tl-feature)::before {
@@ -757,7 +759,7 @@
   line-height: 1.65;
   font-family: Alef, sans-serif;
 }
-.dana-viewer-transcript p { margin: 2px 0 12px; }
+.dana-viewer-transcript p { white-space:pre-line; margin: 2px 0 12px; }
 
 
 @media (prefers-reduced-motion: no-preference) {
@@ -798,3 +800,28 @@
 }
 .dana-paragraph {white-space:pre-line; overflow-wrap:anywhere}
 .tl-preview .moment-reader-word {max-width:100%}
+
+/* Use the brush study directly on the live, date-mapped path. */
+.tl-feature .tl-zoom-btn { color:var(--ink); }
+.tl-feature { --road:#313de9; --node-dab-pigment:#2835c6; }
+.tl-feature[data-mode="shay"] { --road:#fff189; --node-dab-pigment:#fff7c4; }
+.tl-brush-overlay {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+  color:var(--road); visibility:hidden;
+}
+[data-brush-material-ready] > .tl-brush-overlay { visibility:visible; }
+[data-brush-material-ready] .tl-road-layer { visibility:hidden; }
+@media(min-width:801px) {
+  .main-layout.main-layout--art:has(.tl-feature),
+  .main-layout.main-layout--art:has(.tl-feature)::before {
+    background-image:
+      linear-gradient(90deg, var(--map-paper) calc(50% - 400px),
+        transparent calc(50% - 245px), transparent calc(50% + 245px), var(--map-paper) calc(50% + 400px)),
+      linear-gradient(90deg,transparent, color-mix(in srgb,var(--map-paper) 50%,transparent) 27% 73%,transparent),
+      var(--map-texture);
+    background-size:100% 100%,100% 100%,800px auto;
+    background-repeat:no-repeat,no-repeat,repeat-y;
+  }
+  .main-layout.main-layout--art:has(.tl-feature) { --map-paper:#9faaf1; --map-texture:url('../../assets/art/paper-n4.webp'); }
+  .main-layout.main-layout--art:has(.tl-feature)::before { --map-paper:#cc3900; --map-texture:url('../../assets/art/paper-s10.webp'); }
+}

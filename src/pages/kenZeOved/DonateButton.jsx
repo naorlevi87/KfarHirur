@@ -5,7 +5,7 @@
 import { useRef } from 'react';
 import { motion, useMotionValue, useTransform, useSpring } from 'motion/react';
 
-export function DonateButton({ href, label, ariaLabel }) {
+export function DonateButton({ href, label, alternateLabel, ariaLabel }) {
   const ref = useRef(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -40,7 +40,8 @@ export function DonateButton({ href, label, ariaLabel }) {
       whileTap={{ scale: 0.97 }}
       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
     >
-      <span className="art-button-label">{label}</span>
+      <span className="art-button-label" data-voice-copy>{label}</span>
+      <span aria-hidden="true">{alternateLabel}</span>
     </motion.a>
   );
 }

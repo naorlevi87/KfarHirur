@@ -48,5 +48,7 @@ export function useKenZeOvedPageData() {
     share:        db.share        ?? {},
   };
 
-  return { loading: false, data };
+  // Reserve the actual footprint of both introductions and CTA labels.
+  const alternate = buildDbOverlay(state.rows, mode === 'naor' ? 'shay' : 'naor');
+  return { loading: false, data, alternate };
 }

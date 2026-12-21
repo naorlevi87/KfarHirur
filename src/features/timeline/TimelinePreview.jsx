@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { publishedMoment } from './publishedMoment.js';
 import { VoiceWave } from './VoiceWave.jsx';
 import { ZoomablePhoto } from './ZoomablePhoto.jsx';
 import { useAppContext } from '../../app/appState/useAppContext.js';
@@ -54,23 +55,31 @@ export function TimelinePreview({ item, onClose, origin, ui }) {
 }
 
 function PublishedBlocks({ blocks }) {
-  const photos = blocks.filter(b => b.type === 'image' && b.url);
-  const [index, setIndex] = useState(null);
+  const { blocks:contents } = publishedMoment(blocks);
+  const allPhotos = contents.filter(b => b.type === 'image' && b.url);
+  const [openPhoto, setOpenPhoto] = useState(null);
+  const [index, setIndex] = useState(0);
+  const grouped = allPhotos.some(photo => photo.gallery);
+  const photos = openPhoto?.gallery ?? (grouped ? [openPhoto] : allPhotos);
+  const open = block => {
+    setIndex(grouped ? 0 : allPhotos.indexOf(block));
+    setOpenPhoto(block);
+  };
   const dialog = useRef(null);
-  const selected = photos[index];
-  const close = () => { dialog.current?.close(); setIndex(null); };
+  const selected = openPhoto && photos[index];
+  const close = () => { dialog.current?.close(); setOpenPhoto(null); };
   useLayoutEffect(() => {
     if (selected && !dialog.current.open) dialog.current.showModal();
   }, [selected]);
   return <div className="dana-story"><div className="dana-copy">
-    {blocks.map((block, i) => block.type === 'image'
+    {contents.map((block, i) => block.type === 'image'
       ? block.url && <figure key={i} className="dana-photo dana-story-thumb">
-          <button type="button" onClick={() => setIndex(photos.indexOf(block))} aria-label={block.caption || 'הגדלת צילום'}>
+          <button type="button" onClick={() => open(block)} aria-label={block.caption || 'הגדלת צילום'}>
             <img src={block.url} alt={block.caption || ''} loading="lazy" />
           </button>
         </figure>
       : <Block block={block} key={i} />)}
-    {selected && <dialog className="dana-photo-viewer" ref={dialog} dir="rtl" onClose={() => setIndex(null)}
+    {selected && <dialog className="dana-photo-viewer" ref={dialog} dir="rtl" onClose={() => setOpenPhoto(null)}
       aria-label={selected.caption || 'תמונה מוגדלת'} onClick={e => {
         const r=e.currentTarget.getBoundingClientRect();
         if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) close();
@@ -81,12 +90,17 @@ function PublishedBlocks({ blocks }) {
       {photos.length>1 && <div className="dana-viewer-pages" role="group" aria-label="תמונות">
         {photos.map((photo,i) => <button key={i} type="button" aria-label={'צילום '+(i+1)} aria-pressed={index===i} onClick={() => setIndex(i)} />)}
       </div>}
+      {selected.transcript && <div className="dana-viewer-transcript">
+        {selected.transcript.split('\n\n').map((part,i) => <p key={i}>{part}</p>)}
+      </div>}
     </dialog>}
   </div></div>;
 }
 
 function Block({ block }) {
   switch (block.type) {
+    case 'quote':
+      return <blockquote><VoiceWave text={block.text}/></blockquote>;
     case 'text':
       return <p className="dana-paragraph"><VoiceWave text={block.text} /></p>;
     case 'video':

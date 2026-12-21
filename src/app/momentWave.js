@@ -83,13 +83,13 @@ export function runMomentWave(root,from,commit) {
       set(el,'--teaser-ink',mixColor(dark,white,q));
       set(el,'--teaser-paper',mixColor(lavender,orange,q));
     });
-    measure('.tl-road-layer,.tl-node',(el,q)=>{
-      set(el,'--road',mixColor([66,78,158],[255,196,173],q));
+    measure('.tl-road-layer,.tl-brush-overlay,.tl-node',(el,q)=>{
+      set(el,'--road',mixColor([49,61,233],[255,241,137],q));
       set(el,'--ink',mixColor(navy,white,q));
-      set(el,'--node-c-1',mixColor([39,80,241],[247,180,126],q));
+      set(el,'--node-dab-pigment',mixColor([40,53,198],[255,247,196],q));
     },.4);
     measure('.tl-zoom-btn',(el,q)=>{
-      set(el,'color',mixColor([66,78,158],[255,196,173],q));
+      set(el,'color',mixColor(navy,white,q));
       set(el,'background-color',mixColor([220,225,255],[110,30,0],q).replace(')', ' / '+(.94+.02*q)+')'));
       set(el,'border-color',mixColor([117,101,145],[255,187,129],q).replace(')', ' / '+(.52-.04*q)+')'));
     });

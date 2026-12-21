@@ -1,3 +1,4 @@
+import { publishedMoment } from './publishedMoment.js';
 import { VoiceWave } from './VoiceWave.jsx';
 import { useLayoutEffect, useRef } from 'react';
 
@@ -8,10 +9,10 @@ const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 export function TimelineTeaser({ item, items, worldX, worldY, worldScale, onExpand, onClose }) {
   const layer = useRef(null);
   const card = useRef(null);
-  const photo = item.blocks.find(b => b.type === 'image' && b.url);
+  const {cover:photo, quote} = publishedMoment(item.blocks);
   const image = photo?.url;
   const first = item.content.text.trim().split(/\n|(?<=[.!?])\s/u)[0];
-  const teaser = first.length > 82 ? first.slice(0,79).replace(/\s+\S*$/, '') + '…' : first;
+  const teaser = quote || (first.length > 82 ? first.slice(0,79).replace(/\s+\S*$/, '') + '…' : first);
   useLayoutEffect(() => {
     const overlay = layer.current;
     const panel = card.current;

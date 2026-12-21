@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { paperScroll } from './ArtScene.js';
 import flame from '../assets/art/motifs/flame.webp';
 import hybrid from '../assets/art/motifs/flame-fish.webp';
 import fish from '../assets/art/motifs/fish.webp';
@@ -209,7 +210,7 @@ export function ArtMotifs({rootRef,scrollRef,mode,paused}){
       if(w!==width||h!==height){
         width=w;height=h;canvas.width=lightCanvas.width=w;canvas.height=lightCanvas.height=h;dirty=true;
       }
-      const scroll=scroller?.scrollTop??0;
+      const scroll=paperScroll(scroller);
       const current=modeRef.current;
       const modeChanged=current!==lastMode,scrollChanged=scroll!==lastScroll;
       // The idle artwork breathes very slowly; transitions run at up to 30fps.

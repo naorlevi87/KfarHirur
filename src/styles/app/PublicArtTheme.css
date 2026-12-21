@@ -268,6 +268,10 @@
 /* Keep the original typography and illustrations. Only the reading area
    receives a subtle paper-colored veil. */
 .main-layout.main-layout--art .kig-longText {
+  position:relative; isolation:isolate;
+}
+.main-layout.main-layout--art .kig-longText::before {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
   background:linear-gradient(90deg,transparent,rgba(var(--paper-rgb),.56) 10%,rgba(var(--paper-rgb),.56) 90%,transparent);
 }
 .main-layout.main-layout--art .tl-preview:not(.tl-preview--expanded) {
@@ -285,3 +289,7 @@
 .main-layout.main-layout--art[data-consciousness-mode="shay"] .tl-preview--expanded {
   background: #a52e08 !important;
 }
+.main-layout--art[data-art-changing] .kig-longText::before { animation:reading-veil 4s ease-in-out both; }
+@keyframes reading-veil { 0%,100% { opacity:1 } 32%,68% { opacity:0 } }
+::highlight(voice-letter) { color:transparent; text-shadow:none; }
+.main-layout--art [data-reading-out]::before { content:none; }

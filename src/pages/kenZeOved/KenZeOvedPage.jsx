@@ -47,7 +47,7 @@ export function KenZeOvedPage() {
   const reducedMotion = useReducedMotion();
   const { locale } = useAppContext();
   const ui = resolveKenZeOvedUIContent(locale);
-  const { data, loading } = useKenZeOvedPageData();
+  const { data, loading, alternate } = useKenZeOvedPageData();
   const [copied, setCopied] = useState(false);
 
   const handleCopyLink = useCallback(() => {
@@ -70,7 +70,7 @@ export function KenZeOvedPage() {
     ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}&picture=${encodeURIComponent(share.facebookMedia)}`
     : `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}`;
 
-  const heroParagraphs = (getText(hero, 'body') || '').split('\n\n').filter(Boolean);
+  const introductions = [hero, alternate.hero ?? {}];
   const longParagraphs = (getText(longText, 'body') || '').split('\n\n').filter(Boolean);
 
   return (
@@ -91,8 +91,12 @@ export function KenZeOvedPage() {
             {getText(hero, 'heading')}
           </h1>
           <div className="kig-heroCopy">
-            {heroParagraphs.map((p, i) => (
-              <p key={i} className="kig-heroP">{renderLines(p)}</p>
+            {introductions.map((intro, index) => (
+              <div key={index} aria-hidden={index ? true : undefined}>
+                {(getText(intro, 'body') || '').split('\n\n').filter(Boolean).map((p, i) => (
+                  <p key={i} className="kig-heroP" data-voice-copy>{renderLines(p)}</p>
+                ))}
+              </div>
             ))}
           </div>
         </motion.section>
@@ -105,7 +109,7 @@ export function KenZeOvedPage() {
         )}
 
         {total !== null && (
-          <p className="kig-total" role="status" aria-atomic="true">
+          <p className="kig-total" data-stay-readable role="status" aria-atomic="true">
             גייסנו עד עכשיו <bdi>{shekels.format(total)}</bdi>
           </p>
         )}
@@ -115,6 +119,7 @@ export function KenZeOvedPage() {
           <DonateButton
             href={cta.donateUrl}
             label={getText(cta, 'donateLabel')}
+            alternateLabel={alternate.cta?.donateLabel}
             ariaLabel={getText(cta, 'donateAriaLabel')}
           />
           <a
@@ -122,14 +127,15 @@ export function KenZeOvedPage() {
             className="kig-visitBtn"
             aria-label={getText(cta, 'visitAriaLabel')}
           >
-            <span className="art-button-label">{getText(cta, 'visitLabel')}</span>
+            <span className="art-button-label" data-voice-copy>{getText(cta, 'visitLabel')}</span>
+            <span aria-hidden="true">{alternate.cta?.visitLabel}</span>
           </a>
         </motion.section>
 
         {/* Block 4 — Long emotional text */}
-        <motion.section className="kig-longText" variants={blockVariants}>
+        <motion.section className="kig-longText" data-voice-reading variants={blockVariants}>
           {longParagraphs.map((p, i) => (
-            <p key={i} className="kig-longP">{renderLines(p)}</p>
+            <p key={i} className="kig-longP" data-voice-copy>{renderLines(p)}</p>
           ))}
         </motion.section>
 
@@ -159,6 +165,7 @@ export function KenZeOvedPage() {
           <DonateButton
             href={cta.donateUrl}
             label={getText(cta, 'donateLabel')}
+            alternateLabel={alternate.cta?.donateLabel}
             ariaLabel={getText(cta, 'donateAriaLabel')}
           />
         </motion.section>
@@ -170,7 +177,7 @@ export function KenZeOvedPage() {
           aria-labelledby="kig-shareHeading"
         >
           <div className="kig-share-card">
-            <h2 id="kig-shareHeading" className="kig-shareHeading">
+            <h2 id="kig-shareHeading" className="kig-shareHeading" data-voice-copy>
               {getText(share, 'heading')}
             </h2>
             <div className="kig-shareActions">

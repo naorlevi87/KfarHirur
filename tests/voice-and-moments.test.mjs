@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readingProgress, paperScroll } from '../src/app/ArtScene.js';
+import { layoutTimelineLabels } from '../src/features/timeline/timelineUtils.js';
+import { ITEM_GRADE_CONFIG } from '../src/features/timeline/timelineData.js';
+import { publishedMoment } from '../src/features/timeline/publishedMoment.js';
+
+test('the same slice stays in view for two voices of different lengths', () => {
+  const view = { top: 78, height: 766 };
+  const from = { top: -122, height: 1166 };
+  const to = { top: -1122, height: 3166 };
+  assert.equal(readingProgress(from, view), 0.5);
+  assert.equal(readingProgress(to, view), 0.5);
+  assert.equal(readingProgress({ ...from, top: 345 }, view), 0);
+  assert.equal(readingProgress({ ...from, top: -800 }, view), 1);
+  assert.equal(readingProgress({ top: 100, height: 500 }, view), 0.5);
+  assert.equal(paperScroll({ scrollTop: 1300, dataset: { paperOffset: '-1000' } }), 300);
+});
+
+test('the leftmost timeline labels on a narrow phone resolve the edge together', () => {
+  const items = [
+    { x: 130, y: 188 },
+    { x: 39, y: 175 },
+  ].map((p, id) => ({ ...p, id, grade: 1, tx: 0, ty: -1, content: { title: 'כותרת' } }));
+  const view = {
+    width: 320,
+    height: 580,
+    x: 0,
+    y: 0,
+    widths: new Map([
+      [0, 52],
+      [1, 48],
+    ]),
+  };
+  const slots = layoutTimelineLabels(items, 1, ITEM_GRADE_CONFIG, view);
+  const a = slots.get(0),
+    b = slots.get(1);
+  assert.ok(a.visible && b.visible);
+  assert.equal(b.side, 1);
+  assert.ok(a.side === 1 || Math.abs(items[0].y + a.dy - items[1].y - b.dy) > 20);
+});
+
+test('public copy determines the quote and sign transcript, and other moments are left intact', () => {
+  const photo = (name) => ({
+    type: 'image',
+    url: 'https://kfar-hirur-memory-lab.naorlevi87.chatgpt.site/memory-media/' + name + '.webp',
+  });
+  const story = { type: 'text', text: 'פתיחה\n\nעוד פסקה\n\n״ציטוט מתעדכן״' };
+  const sign = { type: 'text', text: 'השלט ליד הקופה\n\nתמלול' };
+  const blocks = [story, photo('GOPR1027'), photo('GOPR1032'), photo('GOPR1033-detail'), sign];
+  const moment = publishedMoment(blocks);
+  assert.equal(moment.quote, '״ציטוט מתעדכן״');
+  assert.equal(moment.cover.url, '/memory-media/GOPR1032.webp');
+  assert.equal(moment.blocks[1].gallery.length, 2);
+  assert.equal(moment.blocks.at(-1).transcript, sign.text);
+  assert.equal(publishedMoment([story]).blocks[0], story);
+  assert.deepEqual(publishedMoment([photo('other'), sign]).blocks, [photo('other'), sign]);
+});

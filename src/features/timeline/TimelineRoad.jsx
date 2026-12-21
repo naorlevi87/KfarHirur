@@ -18,8 +18,8 @@ const LAYERS = [
   { factor: 1.00, opacity: 0.65 }, // inner — brightest
 ];
 
-// 150 sample points along the bezier — precomputed once, static
-const SPINE = sampleSpine(150);
+// 420 sample points along the bezier — precomputed once, static
+const SPINE = sampleSpine(420);
 
 // Mask stroke must be wide enough to cover the outer road layer at minimum zoom.
 // Outer layer max world-width = BASE_W * 1.44 * 1.65 / ZOOM_MIN ≈ 80 — use 250 for safety.
@@ -86,6 +86,7 @@ export function TimelineRoad({ worldScale, isEntering, paused }) {
 
     // RAF loop — advances phase and rebuilds paths every frame
     function tick() {
+      if (layerRefs[0].current?.closest("[data-brush-material-ready]")) return;
       phaseRef.current += 0.0004;
       updateLayers(worldScaleRef.current, phaseRef.current);
       if (!paused && !matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(tick);
