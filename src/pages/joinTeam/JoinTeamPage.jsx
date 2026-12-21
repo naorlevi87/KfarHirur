@@ -2,9 +2,10 @@
 // Join-the-team page. Three sections — general intro, kitchen, hospitality.
 // Kitchen + hospitality each open a prefilled WhatsApp message to the team contact.
 
-import { Fragment } from 'react';
+import { Fragment, useLayoutEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { useJoinTeamPageData } from './resolveJoinTeamPageData.js';
+import { KitchenFilm } from './KitchenFilm.jsx';
 import './JoinTeamPage.css';
 
 function renderLines(text) {
@@ -36,6 +37,7 @@ const blockVariants = {
 
 // Section with optional WhatsApp CTA. Used by kitchen + hospitality.
 function ContactSection({ section, headingId }) {
+  if (!section.heading && !section.body && !section.whatsappHref) return null;
   return (
     <motion.section
       className="jt-section"
@@ -64,25 +66,34 @@ function ContactSection({ section, headingId }) {
 export function JoinTeamPage() {
   const { data, loading } = useJoinTeamPageData();
 
+  const page = useRef(null);
+  useLayoutEffect(() => {
+    if (page.current) page.current.closest('main').scrollTop = 0;
+  }, [loading]);
+
   if (loading) return null;
 
   const { general, kitchen, hospitality } = data;
 
   return (
-    <div className="jt-page">
+    <div className="jt-page" ref={page}>
       <motion.div
         className="jt-inner"
         variants={containerVariants}
         initial="hidden"
         animate="visible"
       >
-        <motion.section
-          className="jt-section jt-section--hero"
-          variants={blockVariants}
-          aria-labelledby="jt-generalHeading"
-        >
-          <h1 id="jt-generalHeading" className="jt-heading">{general.heading}</h1>
-          <div className="jt-bodyWrap">{renderBody(general.body)}</div>
+        <motion.section className="jt-intro" variants={blockVariants} aria-labelledby="jt-generalHeading">
+          <div className="jt-copy">
+            <h1 id="jt-generalHeading" className="jt-heading">{general.heading || 'בואו לעבוד איתנו.'}</h1>
+            <div className="jt-bodyWrap">
+              {renderBody(general.body || 'בג׳וז אנחנו אוהבים אוכל טוב, אבל לא פחות מזה אוהבים לארח.\n\nאם גם אתם מהאנשים ששמים לב למי שיושב מולכם ובא לכם לעבוד איתנו, ספרו לנו קצת על עצמכם.')}
+            </div>
+            <a className="jt-social" href="https://www.instagram.com/joz_ve_loz/" target="_blank" rel="noopener noreferrer">
+              ג׳וז ולוז באינסטגרם
+            </a>
+          </div>
+          <KitchenFilm />
         </motion.section>
 
         <ContactSection section={kitchen}     headingId="jt-kitchenHeading" />

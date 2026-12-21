@@ -10,7 +10,7 @@ import { getText } from '../../utils/content/getText.js';
 import { useAppContext } from '../../app/appState/useAppContext.js';
 import { useKenZeOvedPageData } from './resolveKenZeOvedPageData.js';
 import { resolveKenZeOvedUIContent } from './resolveKenZeOvedUIContent.js';
-import { ProgressBar } from './ProgressBar.jsx';
+import { Stories } from './Stories.jsx';
 import { DonateButton } from './DonateButton.jsx';
 import { VideoEmbed } from './VideoEmbed.jsx';
 
@@ -53,7 +53,7 @@ export function KenZeOvedPage() {
 
   if (loading) return null;
 
-  const { hero, cta, progress, videoShort, videoLong, longText, transparency, share } = data;
+  const { hero, cta, videoShort, videoLong, longText, transparency, share } = data;
 
   const pageUrl = window.location.href;
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
@@ -102,7 +102,7 @@ export function KenZeOvedPage() {
           )}
         </motion.section>
 
-        {/* Block 3 — CTAs + progress */}
+        {/* Block 3 — CTAs */}
         <motion.section className="kig-cta" variants={blockVariants} aria-label={ui.ctaSectionLabel}>
           <DonateButton
             href={cta.donateUrl}
@@ -116,7 +116,6 @@ export function KenZeOvedPage() {
           >
             {getText(cta, 'visitLabel')}
           </a>
-          <ProgressBar progress={progress} />
         </motion.section>
 
         {/* Block 4 — Long emotional text */}
@@ -128,14 +127,7 @@ export function KenZeOvedPage() {
 
         {/* Block 5 — Long video (YouTube or upload) */}
         <motion.section className="kig-longVideo" variants={blockVariants} aria-label={ui.longVideoLabel}>
-          {videoLong?.url ? (
-            <VideoEmbed value={videoLong} />
-          ) : (
-            <div className="kig-video-placeholder" aria-hidden="true">
-              <span className="kig-video-placeholder__icon">▶</span>
-              <span className="kig-video-placeholder__label">{ui.videoPlaceholderLong}</span>
-            </div>
-          )}
+          <Stories video={videoLong} />
         </motion.section>
 
         {/* Block 6 — Financial transparency (hidden, re-enable via SHOW_TRANSPARENCY) */}

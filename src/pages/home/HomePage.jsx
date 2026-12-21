@@ -67,7 +67,7 @@ export function HomePage() {
         <div className="hp-block">
           <h2 className="hp-heading">{join.heading}</h2>
           <p className="hp-body">{join.subtext}</p>
-          <Link to="/ken-ze-oved" className="hp-cta">{join.ctaLabel}</Link>
+          <Link to="/join-team" className="hp-cta">{join.ctaLabel}</Link>
         </div>
         {images.crew && (
           <HomeCarousel images={[images.crew]} altPrefix="צוות ג׳וז ולוז" />

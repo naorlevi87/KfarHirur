@@ -1,0 +1,28 @@
+.film, .short-stories { width:100%; margin-top:12px; }
+.film-stage { aspect-ratio:16/9; position:relative; }
+.film-stage iframe,.film-poster,.film-poster img { display:block; width:100%; height:100%; border:none; }
+.film-poster { position:relative; padding:0; cursor:pointer; background:transparent; }
+.film-poster img { object-fit:cover; object-position:center 37%; mask:url('../../assets/art/photo-mask.png') center / 100% 100% no-repeat; }
+.film-poster span {
+  position:absolute; inset:auto 0 9%; margin:auto; max-width:94%; width:fit-content;
+  display:flex; align-items:center; gap:.55em; padding:.4em .9em;
+  background:#20142dea; color:#fff4df; transform:rotate(-1.5deg);
+  font-size:clamp(1rem,4.4vw,1.35rem); font-weight:700; line-height:1.3;
+  border-radius:7px 11px 6px 12px;
+}
+.film-play { display:grid; place-items:center; background:#fff4df; color:#211633; border-radius:50%; width:1.6em; aspect-ratio:1; flex-shrink:0; }
+.film-play::before { content:""; margin-left:.12em; border:solid transparent; border-width:.36em 0 .36em .59em; border-left-color:currentColor; }
+.film-actions { display:flex; gap:1.4rem; justify-content:center; flex-wrap:wrap; }
+.film-actions :is(button,a) { font-size:1rem; min-height:44px; display:grid; align-items:center; cursor:pointer; color:inherit; text-decoration:underline; text-underline-offset:4px; }
+.short-stories {text-align:center; margin-top:1.5rem;}
+.short-stories h2 { font-size:clamp(1.45rem,5vw,1.9rem); font-weight:700; margin-bottom:6px; line-height:1.2; }
+.story-platform { display:flex; align-items:center; justify-content:center; gap:6px; font-size:1rem; margin:0 0 16px; }
+.story-platform svg { width:1em; height:1em; }
+.story-posters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(10px,3vw,22px); padding:0; margin:0; list-style:none; }
+.story-posters a { display:grid; gap:10px; color:inherit; text-decoration:none; text-wrap:balance; font-size:clamp(1rem,3.9vw,1.2rem); font-weight:700; line-height:1.25; }
+.story-frame { position:relative; transform:rotate(1.6deg); background:#ffeed8; padding:3px; box-shadow:1px 3px 6px #27133555; }
+.story-posters li:nth-child(2) .story-frame { transform:rotate(-2deg); }
+.story-frame img { width:100%; height:auto; display:block; }
+.story-frame .film-play { position:absolute; top:7%; left:9%; font-size:1.02rem; }
+:is(.film, .story-posters) :is(a,button):focus-visible { outline:3px solid var(--text-primary); outline-offset:4px; }
+:is(.film-poster, .story-posters a):is(:hover,:focus-visible) .film-play { background:white; transform:scale(1.12); }

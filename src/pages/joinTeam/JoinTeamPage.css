@@ -102,3 +102,28 @@
   fill: currentColor;
   flex-shrink: 0;
 }
+
+.jt-intro {display:grid; align-items:center; gap:1.4rem; padding-top:1.5rem;}
+.jt-copy {display:grid; justify-items:center; gap:1rem; text-align:center;}
+.jt-copy .jt-heading {text-align:center; text-wrap:balance;}
+.jt-copy .jt-body {max-width:35ch; font-size:1.12rem; line-height:1.5; text-wrap:pretty;}
+.jt-social, .jt-retry {padding:.65rem 1.25rem; border:1.5px solid currentColor; border-radius:10px; font-weight:700; cursor:pointer;}
+.jt-social:focus-visible, .jt-retry:focus-visible, .crew-recovery a:focus-visible {outline:3px solid currentColor; outline-offset:4px;}
+.crew-recovery a {text-decoration:underline;}
+@media (min-width:960px) {
+  .jt-inner {max-width:56rem;}
+  .jt-intro {grid-template-columns:1.2fr 1fr;}
+}
+.crew-film { width:min(100%,clamp(210px,32svh,348px)); margin:6px auto 0; text-align:center; }
+.crew-film figcaption { font-size:1rem; font-weight:700; margin-bottom:10px; }
+.crew-film video { box-sizing:border-box; display:block; width:100%; height:auto; aspect-ratio:9/16; background:#211633; border:4px solid #ffeed8; box-shadow:2px 5px 12px #28152a55; }
+.crew-film summary { cursor:pointer; padding:12px 0; text-decoration:underline; text-underline-offset:4px; }
+.crew-film :is(summary,video):focus-visible { outline:3px solid var(--text-primary); outline-offset:3px; }
+.crew-film p { margin:0; text-align:start; line-height:1.55; }
+.crew-screen { position:relative; }
+.crew-play { position:absolute; inset:0; width:100%; z-index:1; display:grid; align-items:end; justify-items:center; cursor:pointer; padding-bottom:45%; }
+.crew-play .film-play { font-size:2rem; box-shadow:0 3px 12px #231a29aa; }
+.crew-play:focus-visible { outline:3px solid var(--text-primary); outline-offset:4px; }
+.crew-status:not(:empty) { position:absolute; inset:12px 12px auto; padding:6px 10px; color:#fff4df; background:#211633ed; border-radius:6px; line-height:1.35; font-size:1rem; font-weight:700; pointer-events:none; }
+.crew-recovery { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px 16px; }
+.crew-recovery a { display:inline-flex; align-items:center; min-height:44px; }
