@@ -50,7 +50,7 @@ Progress bar below the buttons:
 - Two milestones:
   - **שלב א׳ — 180,000 ₪:** המשך פעילות, תשלום מיסים
   - **שלב ב׳ — 340,000 ₪:** התחלת צמצום חובות לספקים
-- Amount raised: **manually updated** in content file — no live API dependency
+- Amount raised: **live** — see §8 (Grow webhook → DB total). The progress bar was later replaced by a single "גייסנו עד עכשיו" line.
 - Progress bar animates in with spring physics on viewport entry
 
 ### Block 3 — Video
@@ -147,7 +147,16 @@ No new folders. No new global providers. No new app state.
 
 `https://pay.grow.link/668e556e129d64d2d124e380300a1133-MzIyODgxNw`
 
-Lives in content layer, not hardcoded in component.
+Lives in `src/data/fundraising/checkout.js`, not hardcoded in a component.
+
+### Live total and donor list (Grow webhook) — added 2026-12-21
+
+- Grow account webhook "כפר הירעור – מונה גיוס קבוע" ("update after transaction", JSON, account-wide — Grow has no per-page filter) posts to `/api/grow/after-transaction` (`api/grow/after-transaction.js`).
+- Payload (confirmed with real ₪1 payments): `webhookKey`, `transactionCode`, `paymentSum` (string), `paymentDate` (dd/mm/yy), `paymentDesc` (= page name "גיוס המונים"), `paymentSource`, payer name/phone/email/card/IP. No page ID, no signature.
+- `public.kh_grow_record_donation` checks `webhookKey` against `kh_grow_private.settings.webhook_key` (set in the DB, not in git), keeps only "גיוס המונים", and stores amount, date, transaction code (dedupe key) and donor name/phone/email in `kh_grow_private.donations`. Card data and IP are never stored.
+- Page total: `public.kh_grow_donation_total()` via `useFundraisingTotal` (refreshes every minute).
+- Donor list: `/admin/donations` (admins only, RPC `kh_grow_donations_admin`), with CSV export — for thank-yous only, never published. Retention and disclosure are in the privacy policy (2 years after the campaign ends).
+- If the Grow page is renamed or the webhook key changes, update the check in the DB function / settings row.
 
 ---
 

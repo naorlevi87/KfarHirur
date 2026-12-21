@@ -12,7 +12,6 @@
   "dependencies": {
     "@fontsource/alef": "^5.2.8",
     "@supabase/supabase-js": "^2.101.1",
-    "@vercel/functions": "4.0.6",
     "motion": "^12.38.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
@@ -29,7 +28,6 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
-    "postgres": "3.4.11",
     "tailwindcss": "^4.2.2",
     "vite": "^8.0.1"
   }
