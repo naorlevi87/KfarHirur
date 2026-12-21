@@ -15,24 +15,25 @@ export function AuthProvider({ children }) {
   const account = useAccount();
   const [role, setRole] = useState(null);
   const [roleLoading, setRoleLoading] = useState(true);
-  const loadedFor = useRef(null); // user id whose role is already loaded
+  // User id whose role has finished loading. Starts as undefined (not null) so the logged-out
+  // first load still runs, and is set only on completion so a cancelled run (StrictMode
+  // re-mount, fast user switch) is retried — otherwise roleLoading stays true and guards render blank.
+  const loadedFor = useRef(undefined);
 
   const userId = account.user?.id ?? null;
 
   useEffect(() => {
     if (userId === loadedFor.current) return;
-    loadedFor.current = userId;
 
     // Deferred so no setState runs synchronously in the effect body (avoids cascading renders).
     let cancelled = false;
-    setTimeout(async () => {
-      if (cancelled) return;
-      if (!userId) { setRole(null); setRoleLoading(false); return; }
+    const timer = setTimeout(async () => {
+      if (!userId) { setRole(null); setRoleLoading(false); loadedFor.current = null; return; }
       setRoleLoading(true);
       const r = await fetchUserRole(userId);
-      if (!cancelled) { setRole(r); setRoleLoading(false); }
+      if (!cancelled) { setRole(r); setRoleLoading(false); loadedFor.current = userId; }
     }, 0);
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [userId]);
 
   const value = useMemo(
