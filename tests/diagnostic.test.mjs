@@ -79,6 +79,30 @@ test('same public path before, during and after observation, protected control o
   assert.equal([...saved.keys()].some(k => k.endsWith(':report')), false);
 });
 
+test('only operator sees a generic arrival bit for rejected requests, with no new storage', async () => {
+  const { admin, post, saved } = setup();
+  await admin('PUT');
+  assert.equal((await admin('GET')).requestSeen, false);
+  await post('{"transactionId":"private","signature":"private"}', { 'x-signature': 'private' });
+  assert.deepEqual(await admin('GET'), {
+    status: 200, requestSeen: true, report: null, verified: false, counted: false,
+  });
+  assert.deepEqual([...saved.values()], ['active', 1]);
+  assert.equal((await admin('GET', {})).requestSeen, undefined);
+  await post('{"paymentLinkId":"3228720","signature":"private","hmac":"private"}',
+    { 'x-signature': 'private', 'x-arbitrary': 'private' });
+  const result = await admin('GET');
+  assert.deepEqual(result.report, {
+    received: true, format: 'json', fields: ['paymentLinkId', 'signature', 'hmac'],
+    signatureHeaderPresent: true,
+  });
+  assert.equal(result.verified, false);
+  assert.doesNotMatch(JSON.stringify([...saved]), /private|arbitrary/);
+  await admin('DELETE');
+  assert.deepEqual([...saved.values()], ['revoked']);
+  assert.equal((await admin('GET')).requestSeen, undefined);
+});
+
 test('simulation requires explicit marker and drops real deliveries', async () => {
   const { admin, post } = setup('synthetic');
   await admin('PUT');

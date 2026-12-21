@@ -26,6 +26,7 @@ export function createProbe({ window, cache, now = Date.now }) {
   const ttl = () => ({ ttl: Math.max(1, Math.floor((window.until - now()) / 1000)), name: '' });
   const active = async store => open() && await store.get(id) === 'active' && open();
   const reportKey = id + ':report';
+  const budgetKey = id + ':budget';
 
   async function control(req, res) {
     headers(res);
@@ -50,11 +51,15 @@ export function createProbe({ window, cache, now = Date.now }) {
       if (req.method === 'DELETE') {
         await store.set(id, 'revoked', ttl());
         await store.delete(reportKey);
+        await store.delete(budgetKey);
         return await store.get(id) === 'revoked' ? send(200, { active: false }) : send(503);
       }
       if (!await active(store)) return send(410);
       const report = await store.get(reportKey);
-      return await active(store) ? send(200, { report: report ?? null }) : send(410);
+      // The existing rate limit can tell the operator a request reached us,
+      // even when the envelope was unrecognizable. Never expose counts or reasons.
+      const requestSeen = !!report || (await store.get(budgetKey)) > 0;
+      return await active(store) ? send(200, { requestSeen, report: report ?? null }) : send(410);
     } catch {
       return send(503);
     }
@@ -69,10 +74,9 @@ export function createProbe({ window, cache, now = Date.now }) {
     const store = cache();
     if (!await active(store)) return;
     // Best effort across replicas. A later retry should not replace the first sample.
-    const key = id + ':budget';
-    const used = (await store.get(key)) ?? 0;
+    const used = (await store.get(budgetKey)) ?? 0;
     if (used >= 10 || await store.get(reportKey)) return;
-    await store.set(key, used + 1, ttl());
+    await store.set(budgetKey, used + 1, ttl());
     if (!await active(store)) return;
     const schema = await inspectDelivery(req);
     if (!await active(store) || await store.get(reportKey)) return;

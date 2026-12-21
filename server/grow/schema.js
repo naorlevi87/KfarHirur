@@ -5,6 +5,7 @@ const allowed = [
   'status', 'statusCode', 'paymentStatus', 'sum', 'paymentSum', 'currency',
   'currencyCode', 'transactionType', 'transactionTypeId', 'paymentType',
   'paymentDate', 'processId', 'eventType', 'originalTransactionId',
+  'signature', 'hmac',
 ];
 const limit = 16384;
 const pageId = '3228720';
@@ -90,5 +91,11 @@ export async function inspectDelivery(req) {
   // A process identifier cannot stand in for a payment page. The page
   // declaration scopes diagnostics only and is never proof of origin.
   if (!keys.has('paymentLinkId')) throw new Rejection(422);
-  return {format, fields:allowed.filter(key => keys.has(key))};
+  const report = {format, fields:allowed.filter(key => keys.has(key))};
+  // A matching label only suggests what to check in the provider's documentation.
+  // No header values, arbitrary header names or claims of authenticity.
+  const signatureHeaders = ['signature', 'signature-input', 'x-signature', 'x-grow-signature',
+    'x-meshulam-signature', 'webhook-signature', 'x-webhook-signature'];
+  if (signatureHeaders.some(name => Object.hasOwn(req.headers, name))) report.signatureHeaderPresent = true;
+  return report;
 }
