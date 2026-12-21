@@ -14,8 +14,6 @@ const sb = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERV
 
 const normalizeDelete = [
   'hero.heading',
-  'progress.raisedLabel',
-  'progress.outOfLabel',
 ];
 
 for (const path of normalizeDelete) {
@@ -38,12 +36,6 @@ const rows = [
   { mode: 'naor', field_path: 'cta.visitLabel',     value: 'בואו' },
   { mode: 'shay', field_path: 'cta.donateLabel',    value: 'כמה שאתם מעריכים את המצוקה' },
   { mode: 'shay', field_path: 'cta.visitLabel',     value: 'בואו לאכול' },
-
-  // ── progress ──────────────────────────────────────────────────────────────
-  { mode: 'naor', field_path: 'progress.raisedLabel', value: 'עד כה גויס' },
-  { mode: 'naor', field_path: 'progress.outOfLabel',  value: 'מתוך' },
-  { mode: 'shay', field_path: 'progress.raisedLabel', value: 'עד כה גויס' },
-  { mode: 'shay', field_path: 'progress.outOfLabel',  value: 'מתוך' },
 
   // ── share ─────────────────────────────────────────────────────────────────
   { mode: 'naor',   field_path: 'share.heading',        value: 'שתפו, מכפת לכם, זה ממש עוזר :)' },

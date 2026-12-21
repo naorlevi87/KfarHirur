@@ -1,5 +1,5 @@
 // src/pages/kenZeOved/resolveKenZeOvedUIContent.js
-// Resolves static UI strings for the kenZeOved page (aria-labels, placeholders).
+// Resolves static UI strings for the kenZeOved page (aria-labels).
 // Editable copy lives in Supabase — see resolveKenZeOvedPageData.js.
 
 import { kenZeOvedUi as kenZeOvedUiHe } from '../../content/site/he/kenZeOved.content.js';

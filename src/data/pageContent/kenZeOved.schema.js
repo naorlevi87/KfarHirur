@@ -29,17 +29,6 @@ export const kenZeOvedSchema = {
       ],
     },
     {
-      key: 'progress',
-      label: 'מד התקדמות',
-      fields: [
-        { path: 'progress.goalALabel',  label: 'תווית יעד א׳', type: 'input', mode: 'both' },
-        { path: 'progress.goalBLabel',  label: 'תווית יעד ב׳', type: 'input', mode: 'both' },
-        { path: 'progress.goalCLabel',  label: 'תווית יעד ג׳', type: 'input', mode: 'both' },
-        { path: 'progress.raisedLabel', label: 'גויס עד כה',   type: 'input', mode: 'both' },
-        { path: 'progress.outOfLabel',  label: 'מתוך',          type: 'input', mode: 'both' },
-      ],
-    },
-    {
       key: 'longText',
       label: 'טקסט ארוך',
       fields: [

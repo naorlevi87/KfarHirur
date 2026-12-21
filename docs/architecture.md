@@ -93,7 +93,6 @@ src/
       KenZeOvedPage.jsx
       resolveKenZeOvedPageData.js    — hook: fetches editable copy from DB (page_content table), merges with config
       resolveKenZeOvedUIContent.js   — resolver: static UI strings (aria-labels, placeholders) from content/site/
-      ProgressBar.jsx
       DonateButton.jsx
     timeline/
       TimelinePage.jsx               — thin shell: renders TimelineFeature, handles remount key
@@ -214,7 +213,7 @@ supabase/                            — Supabase config / migrations (if any)
 /profile                     → ProfilePage            (ProtectedRoute: any authenticated user, under MainLayout)
 /admin                       → AdminDashboardPage     (ProtectedRoute: admin|editor, under MainLayout)
 /admin/users                 → AdminUsersPage         (ProtectedRoute: admin|editor)
-/admin/donations             → AdminDonationsPage     (ProtectedRoute: admin|editor; data RPC admin-only)
+/admin/donations             → AdminDonationsPage     (admin only in both route and database)
 /admin/timeline              → AdminListPage          (ProtectedRoute: admin|editor)
 /admin/timeline/items/new    → AdminItemPage          (ProtectedRoute: admin|editor)
 /admin/timeline/items/:slug  → AdminItemPage          (ProtectedRoute: admin|editor)
@@ -398,7 +397,7 @@ Always horizontal. Placed by outward normal of bezier path. SVG Hebrew RTL quirk
 
 ## 11. Admin System
 
-Protected at `/admin/**` via `ProtectedRoute` (requires `admin` or `editor` role).
+Most admin routes allow either `admin` or `editor`. The donations route requires `admin`.
 All admin routes render under `MainLayout` (SiteHeader + HamburgerMenu visible). No separate admin shell.
 
 Admin CSS uses its own token set (`--color-bg`, `--color-accent`, etc.) that does **not** respond to consciousness mode — intentional. Admin is a work tool, not part of the site experience.

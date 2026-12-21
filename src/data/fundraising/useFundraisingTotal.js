@@ -1,5 +1,5 @@
 // src/data/fundraising/useFundraisingTotal.js
-// Live fundraising total in agorot, summed in the DB from Grow webhook donations
+// Live fundraising total in shekels, summed in the DB from Grow webhook donations
 // (see api/grow/after-transaction.js). Refreshes every minute while visible.
 
 import { useEffect, useState } from 'react';
@@ -20,8 +20,8 @@ export function useFundraisingTotal() {
       try {
         const { data, error } = await supabase.rpc('kh_grow_donation_total')
           .abortSignal(current.signal);
-        const agorot = Math.round(Number(data) * 100);
-        if (!error && data !== null && Number.isSafeInteger(agorot) && agorot >= 0) amount = agorot;
+        const value = typeof data === 'string' && data.trim() ? Number(data) : data;
+        if (!error && Number.isFinite(value) && value >= 0) amount = value;
       } catch {
         // A failed request must never turn into a published zero.
       }

@@ -70,7 +70,9 @@ function AppRoutes() {
           <Route element={<MainLayout />}>
             <Route path="admin" element={<AdminDashboardPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />
-            <Route path="admin/donations" element={<AdminDonationsPage />} />
+            <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+              <Route path="admin/donations" element={<AdminDonationsPage />} />
+            </Route>
             <Route path="admin/timeline" element={<AdminListPage />} />
             <Route path="admin/timeline/items/new" element={<AdminItemPage />} />
             <Route path="admin/timeline/items/:slug" element={<AdminItemPage />} />

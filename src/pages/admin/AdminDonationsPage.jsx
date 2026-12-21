@@ -5,11 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchDonations } from '../../data/admin/donationsAdminQueries.js';
+import { shekels } from '../../utils/shekels.js';
 import './AdminDonationsPage.css';
-
-const shekels = new Intl.NumberFormat('he-IL', {
-  style: 'currency', currency: 'ILS', minimumFractionDigits: 0, maximumFractionDigits: 2,
-});
 
 // Israeli mobile 05X… → 9725X… for wa.me links; anything else is left out.
 function whatsappNumber(phone) {

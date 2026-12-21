@@ -6,6 +6,4 @@ export const kenZeOvedUi = {
   shortVideoLabel:       'Short video',
   longVideoLabel:        'Long video',
   ctaSectionLabel:       'Support',
-  videoPlaceholderShort: 'Short video — coming soon',
-  videoPlaceholderLong:  'Long video — coming soon',
 };

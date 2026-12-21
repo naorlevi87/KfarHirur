@@ -6,6 +6,7 @@
 import { useFundraisingTotal } from '../../data/fundraising/useFundraisingTotal.js';
 import { Fragment, useCallback, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { shekels } from '../../utils/shekels.js';
 import './KenZeOvedPage.css';
 import { getText } from '../../utils/content/getText.js';
 import { useAppContext } from '../../app/appState/useAppContext.js';
@@ -18,9 +19,6 @@ import { DonateButton } from './DonateButton.jsx';
 import { VideoEmbed } from './VideoEmbed.jsx';
 
 const SHOW_TRANSPARENCY = false;
-const shekels = new Intl.NumberFormat('he-IL', {
-  style: 'currency', currency: 'ILS', minimumFractionDigits: 0, maximumFractionDigits: 2,
-});
 
 // Single \n inside a paragraph → <br>. Double \n is already a paragraph break (handled by split above).
 function renderLines(text) {
@@ -108,7 +106,7 @@ export function KenZeOvedPage() {
 
         {total !== null && (
           <p className="kig-total" role="status" aria-atomic="true">
-            גייסנו עד עכשיו <bdi>{shekels.format(total / 100)}</bdi>
+            גייסנו עד עכשיו <bdi>{shekels.format(total)}</bdi>
           </p>
         )}
 
