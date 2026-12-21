@@ -2,6 +2,22 @@
 
 ---
 
+## 2026-12-21
+
+**Built / changed:**
+- Grow (Meshulam) fundraising integration rebuilt simply, from real data: a ₪1 test payment showed the actual "update after transaction" webhook payload (JSON; `webhookKey`, `transactionCode`, `paymentSum`, `paymentDate`, `paymentDesc` = page name, payer details; no page ID, no signature)
+- Live receiver `api/grow/after-transaction.js` for the existing Grow hook "כפר הירעור – מונה גיוס קבוע": DB checks the webhook key, keeps only "גיוס המונים", stores amount/date/transaction code + donor name/phone/email (never card/IP) in `kh_grow_private.donations`; the ken-ze-oved "גייסנו עד עכשיו" line reads the live total. Verified end-to-end with a real ₪1 (counted)
+- `/admin/donations` donor list for thank-yous (admin-only RPC, CSV export); privacy policy updated to disclose donor data, Grow as processor, 2-year retention
+- Fixed: logged-out users on `/admin`, `/profile` etc. got a blank page instead of a redirect to `/login` (AuthContext role loader)
+- Removed ChatGPT's parallel, never-enabled Grow receiver code (~3,000 lines: `server/grow/`, other `api/grow/*` endpoints, scripts, tests, docs) and its two dependencies
+
+**Open / deferred:**
+- ChatGPT's Grow DB objects (8 extra tables in `kh_grow_private`, `kh_grow_gateway` schema, `kh_grow_*_v1` functions, role `kh_grow_ingest`, 2 Vault secrets) left in place by decision — unused and harmless
+- Refunds are not deducted automatically; Grow's refund notification format is unknown
+- Only one agent should push Grow code to `main` — ChatGPT and Claude worked on it in parallel today and collided
+
+---
+
 ## 2026-04-05
 
 **Built / changed:**

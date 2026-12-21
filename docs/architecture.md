@@ -214,6 +214,7 @@ supabase/                            — Supabase config / migrations (if any)
 /profile                     → ProfilePage            (ProtectedRoute: any authenticated user, under MainLayout)
 /admin                       → AdminDashboardPage     (ProtectedRoute: admin|editor, under MainLayout)
 /admin/users                 → AdminUsersPage         (ProtectedRoute: admin|editor)
+/admin/donations             → AdminDonationsPage     (ProtectedRoute: admin|editor; data RPC admin-only)
 /admin/timeline              → AdminListPage          (ProtectedRoute: admin|editor)
 /admin/timeline/items/new    → AdminItemPage          (ProtectedRoute: admin|editor)
 /admin/timeline/items/:slug  → AdminItemPage          (ProtectedRoute: admin|editor)
@@ -401,6 +402,12 @@ Protected at `/admin/**` via `ProtectedRoute` (requires `admin` or `editor` role
 All admin routes render under `MainLayout` (SiteHeader + HamburgerMenu visible). No separate admin shell.
 
 Admin CSS uses its own token set (`--color-bg`, `--color-accent`, etc.) that does **not** respond to consciousness mode — intentional. Admin is a work tool, not part of the site experience.
+
+### AdminDonationsPage
+- Fundraising donor list (name, phone, email, amount, time) with call / email / WhatsApp shortcuts and CSV export
+- Reads `kh_grow_donations_admin()` via `donationsAdminQueries.js`; the DB function rejects anyone but `admin`
+- Data comes from the Grow webhook receiver `api/grow/after-transaction.js` — full flow in `docs/features/ken-ze-oved.md` § 8
+- Donor details are for thank-yous only: never published; disclosed in `/privacy` (2-year retention after the campaign)
 
 ### AdminListPage
 - Lists all timeline items (all statuses)
