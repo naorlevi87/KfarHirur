@@ -1,3 +1,4 @@
+import { checkSignedImport } from './pageReport.mjs';
 import { checkout } from '../../src/data/fundraising/checkout.js';
 import { reconcileReport } from '../../server/grow/report.js';
 import assert from 'node:assert/strict';
@@ -66,6 +67,7 @@ export async function checkSettlement(sql, limited, env) {
     const rows=await sql`select * from kh_grow_private.settled`;
     assert.equal(rows.length,3);
     assert.deepEqual(Object.keys(rows[0]).sort(),['net_agorot','payment_day','transaction_tag']);
+    await checkSignedImport(cfg,sample,total);
     await assert.rejects(sql`update kh_grow_private.campaign set checkout=${checkout+'1'}`);
     await sql`update kh_grow_private.campaign set published=false,enabled=false`;
     assert.equal(await total(),null);

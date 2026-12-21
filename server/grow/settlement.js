@@ -24,17 +24,16 @@ export function settledId(secret, binding, transaction) {
 
 // Amount is the remaining balance, not a refund delta. Reversals use the
 // original transaction identifier and payment day, even if notified later.
-function normalize(row, secret, binding, checkout) {
+export function normalizeSettlement(row) {
   if (!row || typeof row !== 'object' || Object.keys(row).some(k => !allowed.has(k)) ||
-      bindingFor(secret,row.account,row.page,checkout) !== binding ||
+      !['account','page','transaction'].every(k => typeof row[k] === 'string' && id.test(row[k])) ||
       row.currency !== 'ILS' || row.test !== false ||
       typeof row.date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(row.date) ||
       !Number.isFinite(Date.parse(row.date)) || new Date(row.date).toISOString().slice(0,10) !== row.date ||
       !Number.isSafeInteger(row.netAgorot) || row.netAgorot < 0 || row.netAgorot > 999999999999 ||
       !['paid','partial-refund','reversed'].includes(row.state) ||
       (row.state === 'reversed') !== (row.netAgorot === 0)) return null;
-  const tx = settledId(secret,binding,row.transaction);
-  return tx ? {tx,day:row.date,minor:row.netAgorot,state:row.state} : null;
+  return {day:row.date,minor:row.netAgorot,state:row.state};
 }
 
 export function settlementWriter(env, checkout) {
@@ -45,8 +44,9 @@ export function settlementWriter(env, checkout) {
       !apiKey || !/^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(url ?? '')) return null;
   const rpc = new URL('/rest/v1/rpc/kh_grow_settle_v1',url);
   return async row => {
-    const facts = normalize(row,secret,binding,checkout);
-    if (!facts) return 'rejected';
+    const facts = normalizeSettlement(row);
+    if (!facts || bindingFor(secret,row.account,row.page,checkout) !== binding) return 'rejected';
+    facts.tx = settledId(secret,binding,row.transaction);
     const message = JSON.stringify({aud:'kh-settled-v1',binding,...facts,iat:Math.floor(Date.now()/1000)});
     const mac = createHmac('sha256',writer).update(message).digest('hex');
     try {

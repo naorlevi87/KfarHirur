@@ -59,3 +59,67 @@ page load, on return to the tab and every minute while visible.
 
 Run bash tests/integration/grow-postgres.sh against disposable local Postgres.
 Do not test with real cards or the production ledger.
+
+## Separate field on the Grow thank-you page
+
+Leave the server-update field empty for now. Do not paste the report route,
+a browser return URL, a diagnostic route or an account-wide webhook into it.
+
+- [CreatePaymentLink](https://developers.grow.business/reference/create-payment-link)
+  takes notifyUrl. Its [response](https://developers.grow.business/reference/refund-overview-1)
+  pairs url and paymentLinkProcessId, and [Update Payment Link](https://developers.grow.business/reference/post_api-light-server-1-0-updatepaymentlink-1)
+  also uses the process ID and token. This could establish the link mapping
+  from a trusted creation record. It does not establish the semantics of
+  either number in the public URL or dashboard.
+- The [server notification](https://developers.grow.business/reference/payment-request-callback)
+  example has an envelope status, a separate transaction status and code,
+  amount, date, transaction ID and process ID. It does not document authentication
+  of this form field or a reliable currency binding. ApproveTransaction is a
+  receipt acknowledgement. Do not trigger it on an unauthenticated request.
+- Require evidence that the dashboard field has a particular delivery
+  contract including sender validation, exact URL-to-page mapping, successful
+  final ILS amount and original transaction ID, reversal handling, retries
+  and acknowledgement rules. Validate a protected signing header if one is
+  documented. Never rely on a page name or an ID in a message.
+- Do not use a secret URL. [Runtime Logs](https://vercel.com/docs/logs/runtime#request-path)
+  include the path. [Log drains](https://vercel.com/docs/drains/reference/logs)
+  can include the query string. Application log redaction is insufficient.
+
+## Signed report transport for a separate private operator or job
+
+Use this alternative when the trusted export job cannot hold the website
+writer keys. The disabled route /api/grow/page-report is exclusively for this
+job. No Grow webhook can be configured against it. It never confirms a charge
+to Grow. The signature authenticates the job, not a customer or the authenticity
+of a file submitted to the job.
+
+1. Verify the export source and complete the scope and trial binding above.
+   Confirm the copied checkout URL and the page in the authenticated account.
+   Keep the database unpublished until reconciliation. Configure the site writer
+   keys and scope only in production. Do not grant database credentials to
+   the external job.
+2. Provision an Ed25519 key pair in the protected job. Put only its base64 DER
+   SPKI public key in GROW_REPORT_PUBLIC_KEY on the site. Leave it unset to
+   disable this transport. Rotate by replacing the public key and redeploying.
+   Disable the database gate first if a signing key is compromised.
+3. In a controlled process, set KH_REPORT_CHECKOUT, KH_REPORT_ACCOUNT and
+   KH_REPORT_PAGE from independently checked configuration. Feed the private
+   signing key in PEM through protected file descriptor 3. Run
+   node scripts/grow-send-report.mjs with the authenticated projection on stdin.
+   Use compact UTF-8 JSON lines with exactly the normalized fields above, one
+   final balance per original transaction. No raw exports or untrusted uploads.
+   A source-specific adapter must select and normalize the columns before
+   signing. The importer never accepts payer fields or provider tokens.
+4. The job validates the complete input before the first request (10,000
+   rows maximum). It sends one signed record at a time to the fixed origin
+   without redirects. The signature covers the exact bytes including purpose,
+   checkout, timestamp, account, page, original ID, date, currency, amount,
+   status and test flag. The receiver checks the timestamp within 60 seconds
+   with 5 seconds of future clock tolerance. Only authenticated projections
+   can reach the existing page-bound writer. Retries use the same original
+   ID and a fresh signature. A 204 response includes idempotent and excluded
+   deliveries. Reconcile totals separately. An interrupted batch may have
+   committed a prefix, so retry the same final balances before publishing.
+5. Run node --test tests/grow-page-report.test.mjs and the PostgreSQL
+   integration test above. Test keys live only in process memory. No
+   production signing key, campaign binding or source schedule ships here.
