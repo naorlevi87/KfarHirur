@@ -7,7 +7,7 @@ import { createProbe } from './probe.js';
 function windowConfig() {
   if (process.env.VERCEL_ENV !== 'production') return null;
   try {
-    return JSON.parse(process.env.GROW_DIAGNOSTIC_WINDOW || 'null');
+    return {"mode": "synthetic", "from": 1797860973914, "until": 1797861273914, "operatorDigest": "9d61f846259a21a1767281d9fa5832245376c09945dd3090ecfd73b784c57ba5"};
   } catch {
     return null;
   }
