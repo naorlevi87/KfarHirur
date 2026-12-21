@@ -94,3 +94,32 @@ bash tests/integration/grow-postgres.sh with synthetic credentials. The
 latter exercises HTTP and the signed database function on a disposable
 PostgreSQL clone, including duplicate retries, the trial, same-day real
 one-shekel donations and earlier transactions.
+
+## One-shot delivery check
+
+An operator can open a private window of at most 30 minutes while counting
+is disabled. GET checks availability without reading a payment. The trial
+parser cannot authorize payment or change the ledger. A matching one-shekel
+candidate closes the window. A mismatch saves only the first technical profile
+and leaves the slot available for a matching delivery. Request a redelivery of
+the same event from the merchant dashboard if available. Never repeat a charge
+as a retry. Check profile_at and seen_at separately. Neither is proof of payment.
+
+wire_profile contains 16 flags in order. Zero means absent, false or unknown.
+
+1. Format (1 JSON, 2 form, 3 multipart, 4 plain text).
+2. Layout (1 root, 2 nested, 3 ambiguous).
+3. Amount field (1 paymentSum, 2 sum).
+4. Amount type (1 string, 2 number, 3 other).
+5. One shekel.
+6. Date (1 short year, 2 long year, 3 ISO, 4 other).
+7. Current day in Israel.
+8. Transaction code (1 string, 2 integer, 3 other).
+9. Subscription (1 UUID, 2 other).
+10. Identification parameter (1 supported format, 2 other).
+11–13. Description, source and payment type respectively (1 match, 2 mismatch).
+14. Currency (1 ILS, 2 other).
+15. Payment method (1 known, 2 other).
+16. Unrecognized fields present.
+
+Read the flags only. Do not export fingerprints, personal data or payloads.

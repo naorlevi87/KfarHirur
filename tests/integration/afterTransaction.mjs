@@ -62,12 +62,22 @@ try {
   assert.equal((await limited`select public.kh_grow_hook_check_v1('{}',repeat('0',64)) as status`)[0].status,'denied');
   for (const diff of [{paymentSum:'2'},{paymentDate:'01/01/20'},{paymentDesc:'other'},{currency:'USD'}])
     assert.equal(await send({...sample,...diff}),200);
+  const [diagnostic]=await db`select wire_profile from kh_grow_private.hook_check`;
+  assert.equal(diagnostic.wire_profile.length,16);
+  assert.equal(diagnostic.wire_profile[4],'0');
   const seen=async()=>(await db`select seen_at is not null as received, param_present as present,
     param_hash is not null as strong, shape_ok as shape, extra_fields as extra from kh_grow_private.hook_check`)[0];
   assert.equal((await seen()).received,false);
   assert.equal(await send({...sample,identifyParam:'',newField:'PRIVATE_FIXTURE'}),200);
   assert.deepEqual({...await seen()},{received:true,present:false,strong:false,shape:false,extra:true});
   assert.equal(await send(sample),404);
+  await db`delete from kh_grow_private.hook_check`;
+  await db`insert into kh_grow_private.hook_check(expires_at) values(now()+interval '30 minutes')`;
+  assert.equal(await send({data:{paymentSum:'1'},fullName:'PRIVATE_FIXTURE'}),200);
+  assert.equal((await seen()).received,false);
+  assert.equal(await send({...sample,paymentDate:day+'/'+month+'/'+year,transactionCode:12345}),200);
+  assert.equal((await seen()).received,true);
+  assert.equal((await seen()).shape,false);
   await db`delete from kh_grow_private.hook_check`;
   await db`insert into kh_grow_private.hook_check(expires_at) values(now()+interval '30 minutes')`;
   await Promise.all(Array.from({length:8},()=>send(sample)));
