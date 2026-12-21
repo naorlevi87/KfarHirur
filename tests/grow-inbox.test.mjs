@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { randomBytes } from 'node:crypto';
+import { configuredInbox, createReceiver } from '../server/grow/inbox.js';
+
+const secret = randomBytes(32);
+const sample = { paymentLinkId: '3228720', transactionId: '4281776139', sum: '1.00', statusCode: '0' };
+const endpoint = '/api/grow/fundraising';
+function entry(write) {
+  const receive = createReceiver(() => assert.fail('unexpected fallback'), { secret, write });
+  return async (body, { host = 'www.kfarhirur.com', url = endpoint, mime = 'application/json' } = {}) => {
+    const content = typeof body === 'string' ? body : JSON.stringify(body);
+    const req = Readable.from([Buffer.from(content)]);
+    Object.assign(req, { method: 'POST', headers: { host, 'content-type': mime }, url });
+    const res = { setHeader() {}, end(text) { this.body = JSON.parse(text); } };
+    await receive(req, res);
+    assert.deepEqual(res.body, { received: res.statusCode === 200, verified: false, counted: false });
+    return res.statusCode;
+  };
+}
+
+test('preview and missing/unsafe config cannot enable durable ingestion', () => {
+  const env = { VERCEL_ENV: 'production', GROW_PENDING_INGEST: 'pending-v1', GROW_MATCH_KEY: secret.toString('hex') };
+  assert.equal(configuredInbox({ ...env, VERCEL_ENV:'preview' }), null);
+  assert.equal(configuredInbox({ VERCEL_ENV:'production' }), null);
+  for (const url of [undefined, 'postgres://postgres:a@localhost/db', 'postgres://kh_grow_ingest:x@localhost/db?sslmode=disable']) {
+    assert.equal(configuredInbox({ ...env, GROW_INBOX_DATABASE_URL:url }).write, undefined);
+  }
+  assert.equal(configuredInbox({ ...env, GROW_DIAGNOSTIC_WINDOW:'{}' }).write, undefined);
+});
+
+test('binding, ambiguity and limits are enforced before any write', async () => {
+  let writes = 0;
+  const send = entry(async () => { writes++; return 'stored'; });
+  assert.equal(await send(sample, { host:'other.invalid' }),404);
+  assert.equal(await send(sample, { url:endpoint + '?page=3228720' }),404);
+  assert.equal(await send('x'.repeat(16385)),413);
+  for (const data of [
+    { ...sample, paymentLinkId: '1' }, { ...sample, paymentLinkId: undefined },
+    { ...sample, data:{ transactionId: sample.transactionId } }, { ...sample, transactionId: 'not-an-id' },
+    { ...sample, transactionId: undefined, transactionCode: sample.transactionId },
+    '{"paymentLinkId":3228720,"transactionId":1,"transactionId":2}',
+    '{"paymentLinkId":3228720,"transactionId":12.00000000000000001}',
+    '{"paymentLinkId":3228720,"transactionId":9007199254740999}',
+  ]) assert.equal(await send(data),422);
+  assert.equal(writes,0);
+});
+
+test('request values and unrelated product data cannot enter the pending row', async () => {
+  const rows = [];
+  const send = entry(async row => { rows.push(row); return 'stored'; });
+  assert.equal(await send({data:{...sample,payerName:'PRIVATE', signature:'PRIVATE', productData:[{sum:3},{sum:6}]}}),200);
+  assert.equal(await send({ ...sample, sum:1, payerName:'CHANGED' }),200);
+  assert.equal(await send({ ...sample, sum:2 }),200);
+  assert.equal(await send({ ...sample, eventType:'refund' }),200);
+  assert.equal(rows[0].event,rows[1].event);
+  assert.notEqual(rows[0].event,rows[2].event);
+  assert.notEqual(rows[0].event,rows[3].event);
+  assert.equal(new Set(rows.map(r => r.transaction)).size,1);
+  assert.deepEqual(Object.keys(rows[0]).sort(),['event','fields','page','signatureHint','transaction']);
+  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE|CHANGED|payerName|productData|4281776139/);
+});
+
+test('no acknowledgement before persistence, during errors or on unknown result', async () => {
+  let release;
+  const commit = new Promise(resolve => { release = resolve; });
+  let replied = false;
+  const waiting = entry(() => commit)(sample).then(status => { replied = true; return status; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(replied,false);
+  release('stored');
+  assert.equal(await waiting,200);
+  for (const result of ['full',undefined,{},'unknown']) assert.equal(await entry(async()=>result)(sample),503);
+  assert.equal(await entry(async()=>{throw Error('PRIVATE');})(sample),503);
+  assert.equal(await entry(async()=>'duplicate')(sample),200);
+});

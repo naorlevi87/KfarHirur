@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-// Output is a subset of these constants only. Never emit unknown keys or values.
+// Only these names may enter a diagnostic report or an inbox field list.
 const allowed = [
   'transactionId', 'transactionCode', 'paymentLinkId', 'paymentLinkProcessId',
   'status', 'statusCode', 'paymentStatus', 'sum', 'paymentSum', 'currency',
@@ -8,7 +8,13 @@ const allowed = [
   'signature', 'hmac',
 ];
 const limit = 16384;
-const pageId = '3228720';
+export const pageId = '3228720';
+// Normalized only in memory, for keyed matching and retry detection.
+const identityFields = new Set([
+  'transactionId', 'originalTransactionId', 'eventType', 'transactionType',
+  'transactionTypeId', 'status', 'statusCode', 'paymentStatus',
+  'sum', 'paymentSum', 'currency', 'currencyCode',
+]);
 class Rejection extends Error {
   constructor(code) { super('rejected'); this.code = code; }
 }
@@ -16,20 +22,34 @@ class Rejection extends Error {
 // JSON.parse silently keeps the last repeated key. Inspect the original key
 // tokens too, including escaped names and repeated data envelopes. Only run
 // on valid JSON within the byte limit. Do not match keys inside string values.
-function parseEnvelope(text, allowData = false) {
+function parseEnvelope(text, allowData, pending) {
   const value = JSON.parse(text);
   if (!value || Array.isArray(value) || typeof value !== 'object') throw new Rejection(400);
   const seen = new Set();
-  for (const match of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:\s*)?/g)) {
+  const stack = [];
+  let dataStart = -1;
+  for (const match of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:\s*)?|[{}[\]]/g)) {
+    if (!match[1]) {
+      if (match[0] === '{' || match[0] === '[') stack.push(match.index);
+      else stack.pop();
+      continue;
+    }
     if (!match[2]) continue;
     const key = JSON.parse(match[1]);
     if (key === 'data[paymentLinkId]') throw new Rejection(422);
-    if (key !== 'paymentLinkId' && key !== 'data') continue;
+    const start = match.index + match[0].length;
+    if (key === 'data' && allowData && stack.length === 1) dataStart = start;
+    // Product lists may repeat fields such as "sum". Only the two supported
+    // levels contribute facts to the event fingerprint.
+    const envelope = stack.length === 1 || (stack.length === 2 && stack[1] === dataStart);
+    if (key !== 'paymentLinkId' && key !== 'data' &&
+        !(pending && envelope && identityFields.has(key))) continue;
     if (seen.has(key)) throw new Rejection(422);
     seen.add(key);
+    if (key === 'transactionId' && text[start] !== '"' &&
+        !/^[1-9][0-9]*\s*[,}]/.test(text.slice(start))) throw new Rejection(422);
     if (key === 'paymentLinkId') {
       // A decimal rounded to the expected integer is still a different ID.
-      const start = match.index + match[0].length;
       if (text[start] !== '"' && text.slice(start).match(/^[^,\s}]+/)?.[0] !== pageId) throw new Rejection(422);
     }
   }
@@ -38,7 +58,7 @@ function parseEnvelope(text, allowData = false) {
   return value;
 }
 
-export async function inspectDelivery(req) {
+async function parseDelivery(req, identity) {
   const mime = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const format = new Map([
     ['application/json','json'],
@@ -64,6 +84,12 @@ export async function inspectDelivery(req) {
     if (name === 'paymentLinkId') {
       if (keys.has(name) || (value !== pageId && value !== Number(pageId))) throw new Rejection(422);
     }
+    if (identity && identityFields.has(name)) {
+      if (keys.has(name) || !['string','number'].includes(typeof value) ||
+          (typeof value === 'number' && !Number.isSafeInteger(Math.trunc(value))) ||
+          String(value).length > 80) throw new Rejection(422);
+      identity[name] = String(value);
+    }
     if (typeof value === 'object' || typeof value === 'undefined') return;
     keys.add(name);
   }
@@ -73,7 +99,7 @@ export async function inspectDelivery(req) {
   }
   try {
     if (format === 'json') {
-      const body = parseEnvelope(raw.toString('utf8'), true);
+      const body = parseEnvelope(raw.toString('utf8'), true, !!identity);
       object(body);
       if (body.data != null) object(body.data);
     } else {
@@ -81,7 +107,7 @@ export async function inspectDelivery(req) {
       if (fields.getAll('data').length > 1) throw new Rejection(422);
       for (const [key,value] of fields) {
         if (typeof value !== 'string') throw new Rejection(415);
-        if (key === 'data') object(parseEnvelope(value));
+        if (key === 'data') object(parseEnvelope(value, false, !!identity));
         else add(key,value);
       }
     }
@@ -98,4 +124,16 @@ export async function inspectDelivery(req) {
     'x-meshulam-signature', 'webhook-signature', 'x-webhook-signature'];
   if (signatureHeaders.some(name => Object.hasOwn(req.headers, name))) report.signatureHeaderPresent = true;
   return report;
+}
+
+export function inspectDelivery(req) {
+  return parseDelivery(req);
+}
+
+// For the private writer only. Never return this object over HTTP or cache it.
+export async function readPendingDelivery(req) {
+  const identity = Object.create(null);
+  const report = await parseDelivery(req, identity);
+  if (!/^[1-9][0-9]{0,19}$/.test(identity.transactionId ?? '')) throw new Rejection(422);
+  return { report, identity };
 }
