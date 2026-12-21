@@ -64,3 +64,32 @@ To disable, set allow_pending to false first, remove the deployment switch and
 redeploy. Verify disabled GET, rejected POST and no new rows. Retain pending
 records for review. Coordinate any disconnection with the sender to avoid
 missing notifications.
+
+## Checking one ILS 1 trial against independent evidence
+
+The [new-system PaymentLinks example](https://developers.grow.business/docs/webhooks)
+has an outer status and data.status, plus data.transactionId and
+data.paymentLinkProcessId. It contains no explicit paymentLinkId. The process
+ID alone cannot establish the origin page. The example therefore fails closed
+(422) even if its process ID happens to equal 3228720. An explicit page binding
+or confirmed equivalent is needed before enabling this receiver.
+
+[Firewall addresses](https://developers.grow.business/reference/ip-address)
+are not a signed payload. [ApproveTransaction](https://developers.grow.business/reference/payment-request-callback)
+is documented for CreatePaymentLink. Do not infer an acknowledgement contract
+for a manually configured page or send that call on this basis.
+
+An operator must first independently open the [Grow transactions ledger](https://grow.business/transaction-refund/)
+and confirm the actual page, transaction ID, one shekel in ILS, payment time,
+final paid state and absence of reversal. Do not infer these from a callback,
+a redirect, an authorization number, or a transaction total alone. If the
+page or matching ID cannot be established, leave the item unresolved.
+
+For that single trial, scripts/grow-review.sql is a read-only operator query.
+Run it in a trusted parameterized session with bind-value logging disabled.
+Do not put real identifiers in shell history, chat, query text or logs.
+It uses Vault in the database and returns only a match category and delivery
+times. Compare times against the trial and inspect any ambiguity manually.
+Even a single candidate only links a ledger ID to a received report. It
+does not verify the callback's contents, status or sender. No public lookup,
+automatic verification, approval or counting is performed.

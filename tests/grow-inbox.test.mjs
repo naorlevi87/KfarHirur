@@ -79,3 +79,28 @@ test('no acknowledgement before persistence, during errors or on unknown result'
   assert.equal(await entry(async()=>{throw Error('PRIVATE');})(sample),503);
   assert.equal(await entry(async()=>'duplicate')(sample),200);
 });
+
+test('documented PaymentLinks envelope separates root and transaction status, never guesses the page', async () => {
+  const rows = [];
+  const send = entry(async row => { rows.push(row); return 'stored'; });
+  // Sanitized shape from developers.grow.business/docs/webhooks, new system.
+  const data = { transactionId:'1234567', paymentLinkProcessId:'3228720',
+    sum:'1', status:'שולם', statusCode:'2', transactionTypeId:'1', paymentType:'2' };
+  const envelope = { err:'', status:'1', data };
+  assert.equal(await send(envelope),422);
+  assert.equal(await send({...envelope,data:{ ...data, paymentLinkId:'1' }}),422);
+  const scoped = {...data,paymentLinkId:'3228720'};
+  const repeated = JSON.stringify({ ...envelope, data:scoped }).replace('"שולם"', '"שולם","status":"x"');
+  assert.equal(await send(repeated),422);
+  assert.equal(await send('status=1&status=2&paymentLinkId=3228720&transactionId=1',
+    {mime:'application/x-www-form-urlencoded'}),422);
+  assert.equal(rows.length,0);
+  assert.equal(await send({...envelope,data:scoped}),200);
+  assert.equal(await send(new URLSearchParams({ data:JSON.stringify(scoped), status:'1' }).toString(),
+    {mime:'application/x-www-form-urlencoded'}),200);
+  assert.equal(rows[0].event,rows[1].event);
+  assert.equal(await send({status:'0',data:scoped}),200);
+  assert.equal(await send({status:'1',data:{...scoped,status:'x'}}),200);
+  assert.equal(new Set(rows.map(r=>r.event)).size,3);
+  assert.doesNotMatch(JSON.stringify(rows),/שולם|1234567/);
+});

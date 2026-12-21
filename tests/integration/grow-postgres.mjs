@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { createHmac } from 'node:crypto';
@@ -53,6 +54,11 @@ async function send(data, expected, form = false) {
   assert.equal(result.status, expected);
   assert.deepEqual(result.payload, {received:expected === 200, verified:false, counted:false});
 }
+const reviewSQL = await readFile(new URL('../../scripts/grow-review.sql',import.meta.url),'utf8');
+async function review(id=sample.transactionId, page=sample.paymentLinkId, minor=100, currency='ILS', paid=true) {
+  const [reply] = await sql.unsafe(reviewSQL,[id,page,minor,currency,paid]);
+  return reply.result;
+}
 async function count(n) {
   const [r] = await sql`select count(*)::int as n from kh_grow_private.pending`;
   assert.equal(r.n,n);
@@ -79,21 +85,33 @@ try {
   await send({...sample,paymentLinkId:'999'},422);
   await send({...sample,transactionId:undefined},422);
   await count(0);
+  const example = {err:'',status:'1',data:{transactionId:'1234567',paymentLinkProcessId:'3228720',status:'שולם',statusCode:'2',sum:'1'}};
+  await send(example,422);
+  await count(0);
+  assert.equal(await review(),'no_delivery');
   console.log('PASS permissions, wrong page, missing identifiers, zero records');
   await Promise.all(Array.from({length:12},(_,i)=>send(i%2?{data:sample}:sample,200,i%2===0)));
   await count(1);
   const [row] = await sql`select * from kh_grow_private.pending`;
   assert.equal(row.transaction_tag,transactionTag(key,sample.transactionId));
   assert.doesNotMatch(JSON.stringify(row), /NO_PRIVATE_TEXT|481263990012|payerName|transactionToken/);
+  assert.equal(await review(),'candidate');
+  assert.equal(await review('999'),'no_delivery');
+  assert.equal(await review(undefined,'2'),'insufficient_evidence');
+  assert.equal(await review(undefined,undefined,200),'insufficient_evidence');
+  assert.equal(await review(undefined,undefined,100,'USD'),'insufficient_evidence');
+  assert.equal(await review(undefined,undefined,100,'ILS',false),'insufficient_evidence');
   console.log('PASS 12 parallel HTTP deliveries in two encodings -> one private row, keyed reconciliation');
   await send({...sample,statusCode:'1'},200);
   await count(2);
+  assert.equal(await review(),'multiple_candidates');
+  console.log('PASS private read-only ledger review: wrong evidence, missing, single and ambiguous matches');
   console.log('PASS changed status kept separate, original intact');
   await sql`create function public.fail_commit() returns trigger language plpgsql as $$
     begin raise exception 'deliberate deferred error'; end $$`;
   await sql`create constraint trigger fail_commit after insert on kh_grow_private.pending
     deferrable initially deferred for each row execute function public.fail_commit()`;
-  const retry = {...sample,transactionId:'1234567'};
+  const retry = {...example,data:{...example.data,paymentLinkId:'3228720'}};
   await send(retry,503);
   await count(2);
   await sql`drop trigger fail_commit on kh_grow_private.pending`;

@@ -44,8 +44,11 @@ function parseEnvelope(text, allowData, pending) {
     const envelope = stack.length === 1 || (stack.length === 2 && stack[1] === dataStart);
     if (key !== 'paymentLinkId' && key !== 'data' &&
         !(pending && envelope && identityFields.has(key))) continue;
-    if (seen.has(key)) throw new Rejection(422);
-    seen.add(key);
+    // Grow's PaymentLinks example has status on the envelope and a separate
+    // transaction status under data. Never relax page / transaction uniqueness.
+    const slot = key === 'status' && stack.length === 2 ? 'data.status' : key;
+    if (seen.has(slot)) throw new Rejection(422);
+    seen.add(slot);
     if (key === 'transactionId' && text[start] !== '"' &&
         !/^[1-9][0-9]*\s*[,}]/.test(text.slice(start))) throw new Rejection(422);
     if (key === 'paymentLinkId') {
@@ -78,36 +81,40 @@ async function parseDelivery(req, identity) {
   if (!bytes) throw new Rejection(400);
   const raw = Buffer.concat(chunks);
   const keys = new Set();
-  function add(key, value) {
+  const statuses = new Map();
+  function add(key, value, nested = false) {
     const name = key.replace(/^data\[([a-zA-Z]+)\]$/, '$1');
     if (!allowed.includes(name)) return;
     if (name === 'paymentLinkId') {
       if (keys.has(name) || (value !== pageId && value !== Number(pageId))) throw new Rejection(422);
     }
     if (identity && identityFields.has(name)) {
-      if (keys.has(name) || !['string','number'].includes(typeof value) ||
+      const scope = nested || key === 'data[status]' ? 'data' : 'root';
+      const alreadySeen = name === 'status' ? statuses.has(scope) : keys.has(name);
+      if (alreadySeen || !['string','number'].includes(typeof value) ||
           (typeof value === 'number' && !Number.isSafeInteger(Math.trunc(value))) ||
           String(value).length > 80) throw new Rejection(422);
-      identity[name] = String(value);
+      if (name === 'status') statuses.set(scope, String(value));
+      else identity[name] = String(value);
     }
     if (typeof value === 'object' || typeof value === 'undefined') return;
     keys.add(name);
   }
-  function object(data) {
+  function object(data, nested = false) {
     if (!data || Array.isArray(data) || typeof data !== 'object') throw new Rejection(400);
-    for (const key of allowed) if (Object.hasOwn(data,key)) add(key,data[key]);
+    for (const key of allowed) if (Object.hasOwn(data,key)) add(key,data[key],nested);
   }
   try {
     if (format === 'json') {
       const body = parseEnvelope(raw.toString('utf8'), true, !!identity);
       object(body);
-      if (body.data != null) object(body.data);
+      if (body.data != null) object(body.data, true);
     } else {
       const fields = await new Response(raw, {headers:{'content-type': req.headers['content-type']}}).formData();
       if (fields.getAll('data').length > 1) throw new Rejection(422);
       for (const [key,value] of fields) {
         if (typeof value !== 'string') throw new Rejection(415);
-        if (key === 'data') object(parseEnvelope(value, false, !!identity));
+        if (key === 'data') object(parseEnvelope(value, false, !!identity), true);
         else add(key,value);
       }
     }
@@ -117,6 +124,8 @@ async function parseDelivery(req, identity) {
   // A process identifier cannot stand in for a payment page. The page
   // declaration scopes diagnostics only and is never proof of origin.
   if (!keys.has('paymentLinkId')) throw new Rejection(422);
+  if (statuses.size) identity.status = statuses.get('data') ?? statuses.get('root');
+  if (statuses.size === 2) identity.envelopeStatus = statuses.get('root');
   const report = {format, fields:allowed.filter(key => keys.has(key))};
   // A matching label only suggests what to check in the provider's documentation.
   // No header values, arbitrary header names or claims of authenticity.
