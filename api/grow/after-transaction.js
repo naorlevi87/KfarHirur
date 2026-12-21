@@ -1,9 +1,9 @@
 // api/grow/after-transaction.js
 // Receives Grow's "update after transaction" account webhook
-// ("כפר הירעור – מונה גיוס קבוע") and records fundraising
-// donations (amount, date, transaction code only) for the progress counter.
-// Payload format was confirmed with a real ILS 1 payment on 2026-12-21:
-// JSON body with webhookKey, transactionCode, paymentSum, paymentDate, paymentDesc.
+// ("כפר הירעור – מונה גיוס קבוע") and records fundraising donations for the
+// page counter and the admin donor list: amount, date, transaction code and the
+// donor's name, phone and email. Card data and IP are never stored.
+// Payload format was confirmed with real ILS 1 payments on 2026-12-21.
 // The database checks the webhook key and keeps only the fundraising page.
 
 import process from 'node:process';
@@ -33,31 +33,6 @@ function parse(raw, contentType = '') {
   return JSON.parse(raw);
 }
 
-// TEMPORARY (setup phase): keep the raw delivery in kh_grow_private.capture_log
-// (capped at 20 rows) so the hook's real identifiers can be checked. Remove once
-// the receiver is confirmed. Vercel-internal auth headers are never stored.
-const DROP_HEADERS = ['x-vercel-oidc-token', 'x-vercel-proxy-signature', 'forwarded', 'cookie', 'authorization'];
-
-async function captureRaw(origin, apiKey, req, raw) {
-  const headers = Object.fromEntries(
-    Object.entries(req.headers).filter(([k]) => !DROP_HEADERS.includes(k.toLowerCase())),
-  );
-  try {
-    await fetch(new URL('/rest/v1/rpc/kh_grow_capture_v1', origin), {
-      method: 'POST',
-      headers: { apikey: apiKey, Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        p_method: req.method,
-        p_query: new URL(req.url, 'http://local').search,
-        p_content_type: req.headers['content-type'] ?? null,
-        p_headers: headers,
-        p_body: raw,
-      }),
-      signal: AbortSignal.timeout(3000),
-    });
-  } catch { /* capture is best-effort; never block the donation */ }
-}
-
 function reply(res, status, result) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -77,7 +52,6 @@ export default async function growWebhook(req, res) {
   try {
     const raw = await readBody(req);
     if (raw === null) return reply(res, 413, 'too_large');
-    await captureRaw(origin, apiKey, req, raw);
     payload = parse(raw, req.headers['content-type']);
   } catch {
     return reply(res, 400, 'bad_body');
@@ -96,6 +70,9 @@ export default async function growWebhook(req, res) {
         p_amount:           Number.isFinite(amount) ? amount : null,
         p_payment_date:     payload?.paymentDate ?? null,
         p_page_name:        payload?.paymentDesc ?? null,
+        p_full_name:        payload?.fullName ?? null,
+        p_phone:            payload?.payerPhone ?? null,
+        p_email:            payload?.payerEmail ?? null,
       }),
       signal: AbortSignal.timeout(5000),
     });

@@ -3,7 +3,7 @@
 
 import './PrivacyPage.css';
 
-const LAST_UPDATED = '5 באפריל 2026';
+const LAST_UPDATED = '21 בדצמבר 2026';
 
 export function PrivacyPage() {
   return (
@@ -35,8 +35,15 @@ export function PrivacyPage() {
             <li><strong>תאריך יצירת החשבון</strong> — לצורכי ניהול.</li>
           </ul>
           <p>
-            אנחנו <strong>לא</strong> אוספים: מספרי טלפון, כתובות, פרטי תשלום, מיקום גאוגרפי, או מידע על
-            פעילות מחוץ לאתר.
+            בעת תרומה לגיוס ההמונים, התשלום מתבצע בעמוד התשלום של Grow (משולם), ו-Grow מעבירה אלינו:
+          </p>
+          <ul>
+            <li><strong>שם מלא, טלפון ואימייל</strong> — כפי שמילאת בעמוד התשלום.</li>
+            <li><strong>סכום ותאריך התרומה</strong> ומספר עסקה — לחישוב הסכום שגויס ולמניעת ספירה כפולה.</li>
+          </ul>
+          <p>
+            אנחנו <strong>לא</strong> שומרים פרטי כרטיס אשראי (גם לא ספרות חלקיות), כתובת IP, כתובות מגורים,
+            מיקום גאוגרפי, או מידע על פעילות מחוץ לאתר. פרטי האשראי נמסרים ל-Grow בלבד.
           </p>
         </section>
 
@@ -47,6 +54,10 @@ export function PrivacyPage() {
             <li>להצגת שמך ותמונתך בפרופיל ובפעילות באתר.</li>
             <li>לניהול הרשאות גישה (משתמש רגיל / עורך / מנהל).</li>
             <li>לשליחת עדכונים שביקשת לקבל (בהסכמה מפורשת בלבד).</li>
+            <li>
+              פרטי תורמים: כדי להודות לך על התרומה ולנהל רשימת תורמים פנימית. הסכום הכולל שגויס מוצג באתר
+              ללא שמות. שמך לא יפורסם בלי הסכמתך, והפרטים נגישים רק למנהלי האתר.
+            </li>
           </ul>
         </section>
 
@@ -68,6 +79,12 @@ export function PrivacyPage() {
               </a>
             </li>
             <li>
+              <strong>Grow (משולם)</strong> — עיבוד תשלומי התרומות ומסירת פרטי התרומה אלינו.{' '}
+              <a href="https://grow.business/privacy-policy/" target="_blank" rel="noopener noreferrer">
+                מדיניות פרטיות של Grow
+              </a>
+            </li>
+            <li>
               <strong>Facebook / Meta</strong> — כניסה באמצעות חשבון Facebook (אופציונלי).{' '}
               <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener noreferrer">
                 מדיניות פרטיות של Meta
@@ -85,6 +102,10 @@ export function PrivacyPage() {
           <p>
             המידע שלך נשמר כל עוד חשבונך פעיל באתר. עם מחיקת החשבון, המידע האישי
             נמחק תוך 30 יום.
+          </p>
+          <p>
+            פרטי תורמים נשמרים עד שנתיים מסיום הגיוס, ואז נמחקים. אפשר לבקש מחיקה מוקדמת בכל עת
+            בפנייה ל-<a href="mailto:office@jozveloz.com">office@jozveloz.com</a>.
           </p>
         </section>
 

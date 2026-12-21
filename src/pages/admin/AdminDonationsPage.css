@@ -1,0 +1,147 @@
+/* src/pages/admin/AdminDonationsPage.css */
+/* Admin donor list — mobile-first cards, matching the other admin pages. */
+
+.admin-donations-page {
+  min-height: 100dvh;
+  background: #f9fafb;
+  color: #111;
+}
+
+.admin-donations-page__content {
+  padding: 1.25rem 1rem 3rem;
+  max-width: 720px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.admin-donations-page__msg {
+  color: var(--color-text-secondary, #4b5563);
+  font-size: 0.9rem;
+}
+
+.admin-donations-page__msg--error {
+  color: #b91c1c;
+}
+
+.admin-donations-page__note {
+  margin: 0 0 1rem;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary, #4b5563);
+}
+
+.admin-donations-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.admin-donations-summary__total {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-text-secondary, #4b5563);
+}
+
+.admin-donations-summary__total strong {
+  font-size: 1.5rem;
+  color: #111;
+}
+
+.admin-donations-summary__export {
+  padding: 0.55rem 1rem;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border, #d1d5db);
+  background: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-donations-summary__export:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.admin-donations-summary__export:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.admin-donations-summary__export:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.admin-donations-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.admin-donations-item {
+  background: #fff;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+}
+
+.admin-donations-item__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.admin-donations-item__name {
+  font-weight: 600;
+}
+
+.admin-donations-item__amount {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-donations-item__date {
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary, #4b5563);
+}
+
+.admin-donations-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.admin-donations-item__link {
+  color: #1d4ed8;
+  text-decoration: none;
+  padding: 0.35rem 0;
+  word-break: break-all;
+}
+
+.admin-donations-item__link:hover {
+  text-decoration: underline;
+}
+
+.admin-donations-item__link--wa {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.admin-donations-summary__export:focus-visible,
+.admin-donations-item__link:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+  border-radius: 4px;
+}

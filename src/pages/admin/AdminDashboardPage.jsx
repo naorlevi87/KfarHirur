@@ -28,6 +28,13 @@ export function AdminDashboardPage() {
             </Link>
           )}
           {role === 'admin' && (
+            <Link to="/admin/donations" className="admin-dashboard__card">
+              <div className="admin-dashboard__card-icon">💛</div>
+              <h2 className="admin-dashboard__card-title">תרומות</h2>
+              <p className="admin-dashboard__card-desc">רשימת תורמים לגיוס, לתודות ולייצוא</p>
+            </Link>
+          )}
+          {role === 'admin' && (
             <a href="/path-tracer.html" target="_blank" rel="noopener" className="admin-dashboard__card">
               <div className="admin-dashboard__card-icon">✏️</div>
               <h2 className="admin-dashboard__card-title">עורך ציר — נתיב</h2>

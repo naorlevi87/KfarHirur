@@ -23,6 +23,7 @@ import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage.jsx';
 import { AdminListPage } from '../pages/admin/AdminListPage.jsx';
 import { AdminItemPage } from '../pages/admin/AdminItemPage.jsx';
 import { AdminUsersPage } from '../pages/admin/AdminUsersPage.jsx';
+import { AdminDonationsPage } from '../pages/admin/AdminDonationsPage.jsx';
 import { AdminContentListPage } from '../pages/admin/AdminContentListPage.jsx';
 import { AdminContentEditorPage } from '../pages/admin/AdminContentEditorPage.jsx';
 import { CommonsModule } from '../commons/CommonsModule.jsx';
@@ -69,6 +70,7 @@ function AppRoutes() {
           <Route element={<MainLayout />}>
             <Route path="admin" element={<AdminDashboardPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />
+            <Route path="admin/donations" element={<AdminDonationsPage />} />
             <Route path="admin/timeline" element={<AdminListPage />} />
             <Route path="admin/timeline/items/new" element={<AdminItemPage />} />
             <Route path="admin/timeline/items/:slug" element={<AdminItemPage />} />
