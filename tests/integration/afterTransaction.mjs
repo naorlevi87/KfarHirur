@@ -1,6 +1,6 @@
 // Runs exclusively against the local disposable clone made by grow-postgres.sh.
 import { readFile } from 'node:fs/promises';
-import { createHash,randomBytes } from 'node:crypto';
+import { createHash,randomBytes,randomUUID } from 'node:crypto';
 import { createServer,request } from 'node:http';
 import assert from 'node:assert/strict';
 import postgres from 'postgres';
@@ -14,16 +14,19 @@ const options={ssl:'verify-full',max:6};
 const db=postgres('postgres://postgres:'+root+'@'+address,options);
 const limited=postgres('postgres://anon:'+password+'@'+address,options);
 const [keys]=await db`select jsonb_object_agg(name,decrypted_secret) as dict from vault.decrypted_secrets`;
-const webhookKey=randomBytes(32).toString('hex');
-const cfg={VERCEL_ENV:'production',GROW_AFTER_TRANSACTION:'approved-ils-v1',
-  GROW_HOOK_START_DAY:'2020-02-02',GROW_HOOK_KEY_SHA256:createHash('sha256').update(webhookKey).digest('hex'),
+const webhookKey=randomUUID();
+const identifyParam=randomBytes(32).toString('hex');
+const trial='00fixture-Trial';
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const cfg={VERCEL_ENV:'production',GROW_AFTER_TRANSACTION:'approved-ils-v2',GROW_HOOK_PARAM_PRIVATE:'confirmed',
+  GROW_HOOK_UUID_SHA256:digest(webhookKey),GROW_HOOK_IDENTIFY_SHA256:digest(identifyParam),
   GROW_WRITER_KEY:keys.dict.kh_grow_writer_v1,GROW_MATCH_KEY:keys.dict.kh_grow_match_v1,
   VITE_SUPABASE_URL:'https://exampleexampleexampl.supabase.co',VITE_SUPABASE_ANON_KEY:'local'};
 let writes=0,leak=false;
 globalThis.fetch=async (url,opts)=>{
   assert.equal(url.pathname,'/rest/v1/rpc/kh_grow_settle_v1');
   const {message,mac}=JSON.parse(opts.body);
-  if ([webhookKey,'PRIVATE_FIXTURE','fixture-charge'].some(s=>opts.body.includes(s))) leak=true;
+  if ([webhookKey,identifyParam,trial,digest(trial),'PRIVATE_FIXTURE','fixture-charge'].some(s=>opts.body.includes(s))) leak=true;
   writes++;
   const [out]=await limited`select public.kh_grow_settle_v1(${message},${mac}) as outcome`;
   return Response.json(out.outcome);
@@ -38,18 +41,22 @@ const send=(change={})=>new Promise((resolve,reject)=>{
     res.on('end',()=>resolve(bytes ? -1 : res.statusCode));
   });
   req.on('error',reject);
-  req.end(JSON.stringify({webhookKey,identifyParam:'PRIVATE_FIXTURE',transactionCode:'fixture-charge',
+  req.end(JSON.stringify({webhookKey,identifyParam,transactionCode:'fixture-charge',
     paymentSum:'14.99',paymentDate:'02/02/20',paymentDesc:'גיוס המונים',paymentSource:'Payment Links',
     paymentType:'רגיל',fullName:'PRIVATE_FIXTURE',...change}));
 });
 const total=async()=>(await limited`select public.kh_grow_total_v1(${checkout}) as n`)[0].n;
 try {
   const setup=await readFile(new URL('../../scripts/grow-hook-scope.sql',import.meta.url),'utf8');
-  await db.unsafe(setup,[cfg.GROW_HOOK_START_DAY,checkout]);
+  for (const invalid of ['',digest(''),null,'malformed']) {
+    assert.equal((await db.unsafe(setup,[invalid,checkout])).count,0);
+  }
+  assert.equal((await db.unsafe(setup,[digest(trial),checkout])).count,1);
+  assert.equal((await db.unsafe(setup,[digest('other'),checkout])).count,0);
   assert.equal(await send(),503);
   await db`update kh_grow_private.campaign set enabled=true`;
   writes=0;
-  for(const change of [{paymentDate:'01/02/20',paymentSum:'1.00'}, {paymentType:'זיכוי'},
+  for(const change of [{identifyParam:'wrong'}, {webhookKey:randomUUID()}, {paymentType:'זיכוי'},
       {paymentSum:'-14.99'}, {paymentDesc:'unrelated'}, {paymentSource:'other'},
       {webhookKey:'wrong'},{isRefund:true},{status:'pending'}]){
     assert.equal(await send(change),200);
@@ -63,17 +70,25 @@ try {
   assert.equal(Number(await total()),1499);
   assert.equal(await send({paymentSum:'104.00'}),200);
   assert.equal(Number(await total()),1499);
-  assert.equal(await send({paymentDate:'01/02/20',transactionCode:'trial',paymentSum:'1.00'}),200);
-  assert.equal(await send({transactionCode:'fixture-charge-2',paymentSum:'1.00'}),200);
-  assert.equal(Number(await total()),1599);
+  for (const change of [{},{paymentDate:'03/02/20',paymentSum:'91.00'}]) {
+    assert.equal(await send({transactionCode:trial,paymentSum:'1.00',...change}),200);
+    assert.equal(Number(await total()),1499);
+  }
+  // A real shekel on the same day must survive even if its ID differs only
+  // in case or leading zeros. Earlier genuine dates cannot be filtered out.
+  for(const code of [trial.slice(2),trial.toLowerCase()]) {
+    assert.equal(await send({transactionCode:code,paymentSum:'1.00'}),200);
+  }
+  assert.equal(await send({transactionCode:'earlier',paymentSum:'1.00',paymentDate:'01/02/20'}),200);
+  assert.equal(Number(await total()),1799);
   assert.equal(leak,false);
   const rows=await db`select * from kh_grow_private.settled`;
-  assert.equal(rows.length,2);
+  assert.equal(rows.length,4);
   assert.deepEqual(Object.keys(rows[0]).sort(),['net_agorot','payment_day','transaction_tag']);
   await db`update kh_grow_private.campaign set enabled=false,published=false`;
   assert.equal(await total(),null);
   assert.equal(await send(),503);
-  console.log('PASS account hook HTTP -> signed RPC -> PostgreSQL: idempotency, scope, cutoff, integer total, privacy and stop switch');
+  console.log('PASS account hook HTTP -> signed RPC -> PostgreSQL: idempotency, UUID + private parameter, exact trial exclusion, same-day and earlier donations, integer total, privacy and stop switch');
 } finally {
   server.close();
   await Promise.all([limited.end(),db.end()]);

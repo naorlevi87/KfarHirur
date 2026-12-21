@@ -1,91 +1,96 @@
 # Grow account event for the fundraising page
 
-Preferred source: **update after transaction**, the account subscription.
+Source: **update after transaction**, account subscription, JSON.
 Exact destination: https://www.kfarhirur.com/api/grow/after-transaction
 
-The receiver ships disabled. It does not change Grow settings, initiate charges,
-call ApproveTransaction, use the thank-you page or read a previous capture.
-The URL contains no credential. No transaction or page number belongs in it.
+This release is disabled. It changes no Grow settings. It cannot charge or
+approve a payment. Neither the thank-you page nor the old capture is used.
+Never put credentials or identifiers in a URL, chat, ticket or log.
 
-## Conditions for enabling this event
+## What must be verified before enabling
 
-Confirm all of the following in the merchant account before activation.
+1. The provider-generated webhookKey is a UUID identifying this subscription.
+   It is not authorization. Confirm independently that identifyParam is
+   merchant-only and sent unchanged in the server POST. It must never appear
+   in public links, receipts, redirects, payer-accessible pages or responses,
+   browser traffic to the payer, analytics or accessible logs. A description
+   of its identification purpose is not a confidentiality guarantee. Seek a
+   documented guarantee or equivalent evidence. A non-secret marker in a
+   provider-supported non-charging test can check transmission and truncation.
+   One negative observation cannot establish confidentiality.
+2. Require evidence that only final approved ILS charges can match this
+   exact event shape. In particular distinguish a failed, cancelled, test or
+   refunded transaction even when its amount is positive. Confirm the source
+   provides an original, stable, case-sensitive transactionCode per charge.
+   If another operation produces identical fields, keep the receiver closed.
+3. The merchant-controlled name גיוס המונים must be unique, reserved for
+   this campaign and not editable by a payer. Use paymentSource Payment Links
+   and paymentType רגיל. No page ID is expected in this account event.
+4. Require flat JSON, original paymentDate DD/MM/YY and paymentSum as a
+   positive decimal string with at most two fractional digits. Duplicate
+   keys or unexpected fields are ignored without writing. Check the allowlist
+   against field names only. Confirm that Grow accepts an empty 200 and
+   understand retries for 503. Do not enable request logging.
+5. Privately identify the trial by its original transactionCode, not an
+   approval code or payment date. A wrong identifier cannot be corrected by
+   editing the immutable campaign row. Verify its provenance before setup.
 
-1. Grow supports a fresh, confidential, independently generated random
-   webhookKey dedicated to this subscription, and sends it in the JSON body.
-   Require at least 128 bits from a cryptographic random source. Prefer 32
-   random bytes in hex. Accepted text forms are 32 or 64 hex characters, or
-   43 unpadded base64url characters encoding 32 bytes. Format checks alone
-   cannot establish entropy. A short code, an ID, a public field or the key
-   from the earlier logging test fails this prerequisite. Never paste a key,
-   hash or payload into chat, a URL, source control, a shell argument or logs.
-   No application logs, tracing of request data or raw capture are needed.
-2. The subscription using that key emits approved, final, regular ILS charges
-   only, or conclusively marks all other events differently. Confirm the
-   original payment date, stable case-sensitive transactionCode across retries,
-   and that failed charges, test events, reversals and positive refund
-   notifications cannot have the same shape. If the subscription cannot
-   distinguish them, keep it disabled. paymentType alone is not payment status.
-3. The exact paymentDesc גיוס המונים is merchant-controlled, unique to the
-   campaign and inaccessible to payers. Keep the name reserved. The exact
-   source is Payment Links and paymentType is רגיל. identifyParam must be
-   present as a scalar or null and is discarded. Confirm it is not needed
-   to distinguish another operation. Never use it to authenticate an event.
-4. Confirm a flat JSON POST with the eight fields above including paymentSum
-   (decimal string, up to two fractional digits) and paymentDate (DD/MM/YY).
-   Compare field names only against server/grow/afterTransaction.js. Duplicate
-   keys and unrecognized fields fail closed. Confirm Grow accepts empty HTTP
-   200 responses and its retry policy for 503. If extra fields occur, review
-   their semantics before updating the allowlist. Never enable raw logging.
-5. Choose the first eligible day in Asia/Jerusalem strictly after the last
-   trial day. All earlier payment days are excluded even when delivered late.
-   This skips real payments on excluded days too. It does not ban future
-   one-shekel contributions. Use original payment dates, not receipt times.
+[Grow's merchant guide](https://grow.business/api-developers/) describes
+completion of transactions. [Webhook examples](https://developers.grow.business/docs/webhooks)
+and [field mapping](https://developers.grow.business/docs/webhook-field-mapping)
+do not establish parameter secrecy or success-only semantics. The positive
+amount in the [refund API example](https://developers.grow.business/reference/response)
+is a different interface. Do not infer the hook's refund format from it.
 
-The [Grow examples](https://developers.grow.business/docs/webhooks) do not
-establish these guarantees. [transactionType](https://developers.grow.business/docs/webhook-field-mapping)
-identifies the payment method. The shared secret authenticates a bearer over
-HTTPS. It is not a provider signature over the message. If disclosed, disable
-the subscription and receiver and rotate the credential before resuming.
+## Private setup after verification
 
-## Setup after verification
+Use a private provisioning process. Never print values, pass them in a
+command line or expose them in build logs. All digests below are lower-case
+hex SHA-256 of UTF-8 bytes, without a trailing newline.
 
-- In a trusted private provisioning flow hash the exact UTF-8 webhookKey
-  bytes with SHA-256 (no trailing newline). Transfer only its lower-case hex
-  digest directly to sensitive production variable GROW_HOOK_KEY_SHA256.
-  The application never needs the raw credential at rest. Do not reuse
-  GROW_MATCH_KEY or GROW_WRITER_KEY. Rotation does not change ledger identity.
-- GROW_HOOK_START_DAY is the chosen YYYY-MM-DD. GROW_AFTER_TRANSACTION must
-  be approved-ils-v1 only after the preceding evidence checks. This is an
-  operator attestation, not a value to read from a request. Production only.
-  Keep GROW_PENDING_INGEST, GROW_DIAGNOSTIC_WINDOW, GROW_REPORT_PUBLIC_KEY
-  and GROW_VERIFIED_SCOPE unset. The existing internal writer and Supabase
-  environment variables remain unchanged.
-- In a privileged private SQL session run scripts/grow-hook-scope.sql once
-  with the first day and the exact approved checkout from
-  src/data/fundraising/checkout.js as bound parameters. Require one inserted
-  configuration row. No secrets are returned. The internal labels
-  grow-account-hook and joz-crowdfunding-YYYY-MM-DD bind the approved URL
-  and cutoff to one immutable ledger. They are not Grow page IDs. Never
-  rebind an existing ledger. Keep both previous database inputs disabled.
-- Deploy the production settings. Enable only campaign.enabled in
-  kh_grow_private.campaign, initially with published false. Configure the
-  verified account subscription at the exact URL. Check the first legitimate
-  settlement privately against the campaign before setting published true.
-  Do not create a payment for verification. No setup step runs on deployment.
-- A new transaction stores its keyed identifier, original day and net agorot.
-  Replays and conflicting amounts never increase an existing transaction.
-  Unknown and unrelated deliveries, refunds and cancellations are dropped.
-  This hook cannot automatically subtract refunds without verified original
-  IDs and final net balances. Pause publication until discrepancies are
-  resolved. No donor count is derived from transactions.
-- To stop, set published and enabled false in the database, disable the
-  subscription, then remove the activation setting and redeploy. Verify
-  404 on the receiver and a hidden counter. Preserve the scope on rotation.
+- GROW_HOOK_UUID_SHA256 hashes the canonical lowercase, hyphenated webhookKey UUID.
+- GROW_HOOK_IDENTIFY_SHA256 hashes identifyParam exactly, without trimming
+  or changing its case. Generate this independent credential with a secure
+  random generator after the privacy check. Prefer 32 random bytes encoded
+  as 64 hex characters. Also supported are 16 random bytes as 32 hex
+  characters or 32 bytes as 43 unpadded base64url characters. A UUID
+  without hyphens is not a substitute. Do not reuse internal keys.
+- Store only these two digests as sensitive Vercel production variables.
+  Keep the existing internal matching and writer keys unchanged. Set
+  GROW_HOOK_PARAM_PRIVATE=confirmed only after verifying confidentiality.
+  GROW_AFTER_TRANSACTION=approved-ils-v2 attests to the verified charge
+  semantics. Do not set either on the basis of the event's name alone.
+  Keep GROW_HOOK_START_DAY, GROW_HOOK_KEY_SHA256, GROW_PENDING_INGEST,
+  GROW_DIAGNOSTIC_WINDOW, GROW_REPORT_PUBLIC_KEY and GROW_VERIFIED_SCOPE unset.
+- Run scripts/grow-hook-scope.sql privately once with bound parameters.
+  Bind the exact trial transactionCode digest (preserve leading zeros and
+  case in the original before hashing) and the approved full checkout from
+  src/data/fundraising/checkout.js. The digest is sensitive. Use a protected
+  connection with parameter logging disabled. Never put the code or its
+  digest in query text. No trial value belongs in Vercel. Require one
+  inserted campaign row. Both gates remain false. The database stores
+  only a keyed tag for the exclusion. No date cutoff is applied. Never
+  rebind a pre-existing ledger. The internal scope labels grow-account-hook
+  and joz-crowdfunding-v2 do not depend on a credential or subscription UUID.
+- Deploy approved production settings. Enable campaign.enabled privately
+  with published false, then activate the confirmed subscription in Grow.
+  Verify the first eligible legitimate settlement and the exclusion privately
+  before publishing the total. An empty 200 also covers ignored notifications,
+  so it is not verification. Do not create test payments.
+- Changed or duplicate deliveries cannot increase the original balance.
+  Matching the UUID and parameter authenticates a bearer over HTTPS. It
+  does not digitally sign the payload. Rotate a disclosed credential after
+  disabling the receiver. The ledger identity remains stable during rotation.
+  The hook ignores identifiable refunds and unknown operations. Without
+  original-charge attribution and final net balances, it cannot deduct refunds
+  automatically. Pause publication until discrepancies are resolved.
+- To stop, set published and enabled false together, disable the subscription,
+  remove activation settings and redeploy. Verify 404 and a hidden counter.
 
 ## Local verification
 
 Run node --test tests/grow-after-transaction.test.mjs and
-bash tests/integration/grow-postgres.sh. The second test uses a separate
-disposable local PostgreSQL clone and synthetic credentials. It exercises
-the actual HTTP handler and signed database function with concurrent retries.
+bash tests/integration/grow-postgres.sh with synthetic credentials. The
+latter exercises HTTP and the signed database function on a disposable
+PostgreSQL clone, including duplicate retries, the trial, same-day real
+one-shekel donations and earlier transactions.

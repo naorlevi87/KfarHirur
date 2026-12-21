@@ -5,6 +5,8 @@ import { bindingFor, settlementWriter } from './settlement.js';
 
 const route = '/api/grow/after-transaction';
 const account = 'grow-account-hook';
+const page = 'joz-crowdfunding-v2';
+const sha256 = text => createHash('sha256').update(text,'utf8').digest();
 const maxBytes = 16384;
 const dayInIsrael = new Intl.DateTimeFormat('sv-SE', {
   timeZone:'Asia/Jerusalem', year:'numeric', month:'2-digit', day:'2-digit',
@@ -24,15 +26,22 @@ function validDay(day) {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0,10) === day;
 }
 
+// Grow generates the subscription UUID. It identifies the hook, not the caller.
+function matchesSubscription(value,digest) {
+  return typeof value === 'string' &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value) &&
+    timingSafeEqual(sha256(value.toLowerCase()),digest);
+}
+
 // Length/format cannot establish entropy. Provision only a newly generated,
 // independent random credential with confirmed provider-side confidentiality.
 function matchesSecret(value, digest) {
-  if (typeof value !== 'string' || new Set(value).size < 9) return false;
+  if (typeof value !== 'string' || value.length > 64 || new Set(value).size < 9) return false;
   const hex = /^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{64})$/.test(value);
   const base64url = /^[a-zA-Z0-9_-]{43}$/.test(value) &&
     Buffer.from(value,'base64url').toString('base64url') === value;
   return (hex || base64url) &&
-    timingSafeEqual(createHash('sha256').update(value,'utf8').digest(),digest);
+    timingSafeEqual(sha256(value),digest);
 }
 
 async function readFlatJson(req) {
@@ -58,8 +67,12 @@ async function readFlatJson(req) {
 }
 
 function paidRow(data, config) {
-  if (!data || !matchesSecret(data.webhookKey,config.digest) ||
-      !Object.hasOwn(data,'identifyParam') || data.paymentDesc !== 'גיוס המונים' ||
+  if (!data) return null;
+  const knownHook = matchesSubscription(data.webhookKey, config.uuidDigest);
+  const authenticated = matchesSecret(data.identifyParam, config.paramDigest);
+  if (!knownHook || !authenticated ||
+      data.identifyParam.toLowerCase() === data.webhookKey.replaceAll('-','').toLowerCase() ||
+      data.paymentDesc !== 'גיוס המונים' ||
       data.paymentSource !== 'Payment Links' || data.paymentType !== 'רגיל' ||
       typeof data.transactionCode !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(data.transactionCode) ||
       ('transactionType' in data && !methods.has(data.transactionType))) return null;
@@ -74,27 +87,30 @@ function paidRow(data, config) {
   const minor = BigInt(parts[1])*100n + BigInt((parts[2] ?? '').padEnd(2,'0'));
   if (minor <= 0n || minor > 999999999999n) return null;
   const day = '20'+date[3]+'-'+date[2]+'-'+date[1];
-  if (!validDay(day) || day < config.start || day > dayInIsrael.format(Date.now())) return null;
+  if (!validDay(day) || day > dayInIsrael.format(Date.now())) return null;
   // The dedicated subscription must guarantee approved ILS charges only.
-  // Internal scope labels never come from the caller. Date is the provider's
-  // original payment day, not the receipt day. Do not retain identifyParam.
-  return {account,page:config.page,transaction:data.transactionCode,date:day,
+  // Use the identical prehash as private trial provisioning. The ledger writer
+  // keys this digest again, so neither a raw code nor its SHA-256 reaches the DB.
+  return {account,page,transaction:sha256(data.transactionCode).toString('hex'),date:day,
     currency:'ILS',netAgorot:Number(minor),state:'paid',test:false};
 }
 
 function configuration(env) {
-  const start = env.GROW_HOOK_START_DAY;
-  const hash = env.GROW_HOOK_KEY_SHA256;
-  if (env.GROW_AFTER_TRANSACTION !== 'approved-ils-v1' || !validDay(start) ||
-      typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash) ||
+  const uuid = env.GROW_HOOK_UUID_SHA256;
+  const param = env.GROW_HOOK_IDENTIFY_SHA256;
+  // Explicit approval of both the event semantics and the privacy of the
+  // configured parameter. The previous single-secret mode cannot opt in.
+  if (env.GROW_AFTER_TRANSACTION !== 'approved-ils-v2' ||
+      env.GROW_HOOK_PARAM_PRIVATE !== 'confirmed' ||
+      ![uuid,param].every(s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)) ||
+      uuid === param || env.GROW_HOOK_START_DAY || env.GROW_HOOK_KEY_SHA256 ||
       env.GROW_REPORT_PUBLIC_KEY || env.GROW_VERIFIED_SCOPE) return null;
-  const page = 'joz-crowdfunding-'+start;
   const binding = bindingFor(env.GROW_MATCH_KEY,account,page,checkout);
   const write = binding && settlementWriter({...env,GROW_VERIFIED_SCOPE:binding},checkout);
   if (!write) return null;
-  const digest = Buffer.from(hash,'hex');
-  if (matchesSecret(env.GROW_MATCH_KEY,digest) || matchesSecret(env.GROW_WRITER_KEY,digest)) return null;
-  return {start,page,digest,write};
+  const paramDigest = Buffer.from(param,'hex');
+  if (matchesSecret(env.GROW_MATCH_KEY,paramDigest) || matchesSecret(env.GROW_WRITER_KEY,paramDigest)) return null;
+  return {uuidDigest:Buffer.from(uuid,'hex'),paramDigest,write};
 }
 
 export function afterTransaction(env) {

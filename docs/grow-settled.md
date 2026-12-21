@@ -1,7 +1,7 @@
 # Permanent campaign counter
 
 The current account event is described in [Grow account hook](grow-account-hook.md).
-Its separate receiver uses a payment-day cutoff and does not require a page ID
+Its separate receiver excludes the trial by exact transaction tag and does not require a page ID
 in the delivery. The report configuration below is inactive and mutually exclusive
 with that receiver. Do not use the report setup to activate the account event.
 

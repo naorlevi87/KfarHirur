@@ -1,5 +1,5 @@
-// Private boundary. Call only with a final row read from an authenticated,
-// page-filtered source. Never map req.body or the review inbox into this API.
+// Private boundary. Accept only normalized records from an authenticated,
+// scoped source. Never forward req.body or the review inbox into this API.
 import { createHmac } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 
