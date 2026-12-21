@@ -24,14 +24,22 @@ const cfg={VERCEL_ENV:'production',GROW_AFTER_TRANSACTION:'approved-ils-v2',GROW
   VITE_SUPABASE_URL:'https://exampleexampleexampl.supabase.co',VITE_SUPABASE_ANON_KEY:'local'};
 let writes=0,leak=false;
 globalThis.fetch=async (url,opts)=>{
-  assert.equal(url.pathname,'/rest/v1/rpc/kh_grow_settle_v1');
+
   const {message,mac}=JSON.parse(opts.body);
   if ([webhookKey,identifyParam,trial,digest(trial),'PRIVATE_FIXTURE','fixture-charge'].some(s=>opts.body.includes(s))) leak=true;
+  if (url.pathname==='/rest/v1/rpc/kh_grow_hook_check_v1') {
+    const [row]=await limited`select public.kh_grow_hook_check_v1(${message},${mac}) as outcome`;
+    return Response.json(row.outcome);
+  }
+  assert.equal(url.pathname,'/rest/v1/rpc/kh_grow_settle_v1');
   writes++;
   const [out]=await limited`select public.kh_grow_settle_v1(${message},${mac}) as outcome`;
   return Response.json(out.outcome);
 };
-const server=createServer(afterTransaction(cfg));
+const probe=afterTransaction(Object.fromEntries(Object.entries(cfg).filter(([k])=>
+  !k.startsWith('GROW_HOOK_') && k!=='GROW_AFTER_TRANSACTION')));
+let handler=probe;
+const server=createServer((req,res)=>handler(req,res));
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const send=(change={})=>new Promise((resolve,reject)=>{
   const req=request({hostname:'127.0.0.1',port:server.address().port,method:'POST',
@@ -47,6 +55,28 @@ const send=(change={})=>new Promise((resolve,reject)=>{
 });
 const total=async()=>(await limited`select public.kh_grow_total_v1(${checkout}) as n`)[0].n;
 try {
+  const [year,month,day]=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jerusalem'}).format(Date.now()).split('-');
+  const sample={paymentSum:'1.00',paymentDate:[day,month,year.slice(2)].join('/')};
+  assert.equal(await send(sample),404);
+  await db`insert into kh_grow_private.hook_check(expires_at) values(now()+interval '30 minutes')`;
+  assert.equal((await limited`select public.kh_grow_hook_check_v1('{}',repeat('0',64)) as status`)[0].status,'denied');
+  for (const diff of [{paymentSum:'2'},{paymentDate:'01/01/20'},{paymentDesc:'other'},{currency:'USD'}])
+    assert.equal(await send({...sample,...diff}),200);
+  const seen=async()=>(await db`select seen_at is not null as received, param_present as present,
+    param_hash is not null as strong, shape_ok as shape, extra_fields as extra from kh_grow_private.hook_check`)[0];
+  assert.equal((await seen()).received,false);
+  assert.equal(await send({...sample,identifyParam:'',newField:'PRIVATE_FIXTURE'}),200);
+  assert.deepEqual({...await seen()},{received:true,present:false,strong:false,shape:false,extra:true});
+  assert.equal(await send(sample),404);
+  await db`delete from kh_grow_private.hook_check`;
+  await db`insert into kh_grow_private.hook_check(expires_at) values(now()+interval '30 minutes')`;
+  await Promise.all(Array.from({length:8},()=>send(sample)));
+  assert.deepEqual({...await seen()},{received:true,present:true,strong:true,shape:true,extra:false});
+  assert.equal((await db`select * from kh_grow_private.settled`).length,0);
+  assert.equal(writes,0);
+  assert.equal(leak,false);
+  console.log('PASS one-shot check, quarantine and closure');
+  handler=afterTransaction(cfg);
   const setup=await readFile(new URL('../../scripts/grow-hook-scope.sql',import.meta.url),'utf8');
   for (const invalid of ['',digest(''),null,'malformed']) {
     assert.equal((await db.unsafe(setup,[invalid,checkout])).count,0);

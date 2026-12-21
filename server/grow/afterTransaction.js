@@ -1,7 +1,9 @@
 import { Buffer } from 'node:buffer';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { checkout } from '../../src/data/fundraising/checkout.js';
-import { bindingFor, settlementWriter } from './settlement.js';
+import { bindingFor, settledId, settlementWriter } from './settlement.js';
+
+import { hookCheck } from './hookCheck.js';
 
 const route = '/api/grow/after-transaction';
 const account = 'grow-account-hook';
@@ -27,24 +29,30 @@ function validDay(day) {
 }
 
 // Grow generates the subscription UUID. It identifies the hook, not the caller.
-function matchesSubscription(value,digest) {
+function validSubscription(value) {
   return typeof value === 'string' &&
-    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value) &&
-    timingSafeEqual(sha256(value.toLowerCase()),digest);
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
+}
+
+function matchesSubscription(value,digest) {
+  return validSubscription(value) && timingSafeEqual(sha256(value.toLowerCase()),digest);
 }
 
 // Length/format cannot establish entropy. Provision only a newly generated,
 // independent random credential with confirmed provider-side confidentiality.
-function matchesSecret(value, digest) {
+function secretFormat(value) {
   if (typeof value !== 'string' || value.length > 64 || new Set(value).size < 9) return false;
   const hex = /^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{64})$/.test(value);
   const base64url = /^[a-zA-Z0-9_-]{43}$/.test(value) &&
     Buffer.from(value,'base64url').toString('base64url') === value;
-  return (hex || base64url) &&
-    timingSafeEqual(sha256(value),digest);
+  return hex || base64url;
 }
 
-async function readFlatJson(req) {
+function matchesSecret(value,digest) {
+  return secretFormat(value) && timingSafeEqual(sha256(value),digest);
+}
+
+async function readFlatJson(req, trial=false) {
   const mime = req.headers['content-type']?.split(';')[0].trim().toLowerCase();
   if (mime !== 'application/json' || req.headers['content-encoding'] ||
       Number(req.headers['content-length']) > maxBytes) return null;
@@ -62,7 +70,7 @@ async function readFlatJson(req) {
   const keys = Object.keys(data);
   const outside = text.replace(/"(?:[^"\\]|\\.)*"/g,'');
   if (outside.split(':').length !== keys.length + 1 ||
-      keys.some(k => !fields.has(k) || (data[k] !== null && typeof data[k] === 'object'))) return null;
+      keys.some(k => (!trial && !fields.has(k)) || (data[k] !== null && typeof data[k] === 'object'))) return null;
   return data;
 }
 
@@ -113,13 +121,52 @@ function configuration(env) {
   return {uuidDigest:Buffer.from(uuid,'hex'),paramDigest,write};
 }
 
+// A sample is never authentication. Only compare these fingerprints after
+// checking the merchant record independently. No body or payer fields leave here.
+function trialFacts(data,env) {
+  if (!data || !validSubscription(data.webhookKey) ||
+      data.paymentDesc !== 'גיוס המונים' || data.paymentSource !== 'Payment Links' ||
+      data.paymentType !== 'רגיל' || !['1','1.0','1.00',1].includes(data.paymentSum) ||
+      typeof data.transactionCode !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(data.transactionCode) ||
+      ['currency','currencyCode'].some(k=>k in data && !['ILS','376',376].includes(data[k]))) return null;
+  const [year,month,day]=dayInIsrael.format(Date.now()).split('-');
+  if (data.paymentDate !== [day,month,year.slice(2)].join('/')) return null;
+  const extra=Object.keys(data).some(k=>!fields.has(k));
+  const id=data.identifyParam;
+  const param=secretFormat(id) && id.toLowerCase()!==data.webhookKey.replaceAll('-','').toLowerCase()
+    && id!==env.GROW_WRITER_KEY && id!==env.GROW_MATCH_KEY ? sha256(id).toString('hex') : null;
+  const binding=bindingFor(env.GROW_MATCH_KEY,account,page,checkout);
+  return {
+    tx:settledId(env.GROW_MATCH_KEY,binding,sha256(data.transactionCode).toString('hex')),
+    uuid:sha256(data.webhookKey.toLowerCase()).toString('hex'),param,present:!!id,extra,
+    shape:!extra && typeof data.paymentSum==='string' &&
+      (!('transactionType' in data) || methods.has(data.transactionType)),
+  };
+}
+
+async function observeOnce(req,check,env) {
+  if (!check || !['GET','POST'].includes(req.method)) return 404;
+  const state=await check('state');
+  if (state==='closed') return 404;
+  if (state!=='open') return 503;
+  if (req.method==='GET') return 200;
+  let facts;
+  try { facts=trialFacts(await readFlatJson(req,true),env); } catch { return 200; }
+  if (!facts) return 200;
+  return ['observed','closed'].includes(await check('observe',facts)) ? 200 : 503;
+}
+
 export function afterTransaction(env) {
   const config = configuration(env);
+  const check = !config && hookCheck(env);
   return async (req,res) => {
     res.setHeader('Cache-Control','private, no-store');
     res.setHeader('X-Robots-Tag','noindex, nofollow');
     const finish = status => { res.statusCode=status; res.end(); };
-    if (!config || req.headers.host !== 'www.kfarhirur.com' || req.url !== route) return finish(404);
+    if (req.headers.host !== 'www.kfarhirur.com' || req.url !== route) return finish(404);
+    if (!config) {
+      try { return finish(await observeOnce(req,check,env)); } catch { return finish(503); }
+    }
     if (req.method !== 'POST') return finish(405);
     let row;
     try {
