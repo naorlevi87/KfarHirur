@@ -140,10 +140,28 @@ async function observeOnce(req,check,env) {
   if (!check || !['GET','POST'].includes(req.method)) return 404;
   const state=await check('state');
   if (state==='closed') return 404;
-  if (state!=='open') return 503;
+  if (state!=='open' && state!=='listening') return 503;
   if (req.method==='GET') return 200;
-  const facts=trialFacts(await checkFormat(req,dayInIsrael.format(Date.now()),
-    validSubscription,secretFormat,fields,methods),env);
+  const parsed=await checkFormat(req,dayInIsrael.format(Date.now()),
+    validSubscription,secretFormat,fields,methods);
+  if (state==='listening') {
+    const facts={profile:parsed.profile};
+    if (parsed.delivery && validDay(parsed.delivery.date)) {
+      const {data,minor,date}=parsed.delivery;
+      const binding=bindingFor(env.GROW_MATCH_KEY,account,page,checkout);
+      const tag=value=>settledId(env.GROW_MATCH_KEY,binding,sha256(value).toString('hex'));
+      facts.tx=tag(String(data.transactionCode));
+      facts.day=date;
+      facts.minor=minor;
+      const ref=String(data.asmachta??'').trim();
+      if (/^[0-9]{1,40}$/.test(ref)) facts.ref=tag(['ref',date,minor,ref].join('|'));
+      if (validSubscription(data.webhookKey)) facts.uuid=sha256(data.webhookKey.toLowerCase()).toString('hex');
+      if (secretFormat(data.identifyParam)) facts.param=sha256(data.identifyParam).toString('hex');
+    }
+    const status=await check('delivery',facts);
+    return ['queued','duplicate','inspected'].includes(status) ? 200 : 503;
+  }
+  const facts=trialFacts(parsed,env);
   const result=await check(facts.tx ? 'observe' : 'inspect',facts);
   return ['inspected','observed','closed'].includes(result) ? 200 : 503;
 }

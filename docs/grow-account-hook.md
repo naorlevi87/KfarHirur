@@ -123,3 +123,16 @@ wire_profile contains 16 flags in order. Zero means absent, false or unknown.
 16. Unrecognized fields present.
 
 Read the flags only. Do not export fingerprints, personal data or payloads.
+
+## Continuous reception for reconciliation
+
+With the settlement configuration absent, writer_control.account_inbox
+enables reception without expiry. It takes precedence over the trial
+window. Stop by setting it false and closing any outstanding trial.
+Each recognized campaign transaction is keyed once in account_deliveries.
+A row represents a notification only. It never enables publication. Check
+the merchant record before accepting a hook identity or payment. A missing
+or unsupported shape updates only an aggregate count, timestamp and latest
+16-digit format profile in account_status. No raw request is retained.
+The optional reference tag uses the same scope as the transaction tag
+and the SHA-256 prehash of ref|YYYY-MM-DD|minor|asmachta (digits intact).

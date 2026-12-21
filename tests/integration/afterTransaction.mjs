@@ -86,6 +86,16 @@ try {
   assert.equal(writes,0);
   assert.equal(leak,false);
   console.log('PASS one-shot check, quarantine and closure');
+  await db`update kh_grow_private.writer_control set account_inbox=true`;
+  assert.equal(await send({paymentDesc:'other'}),200);
+  assert.equal(await send({...sample,asmachta:'0123456789'}),200);
+  assert.equal(await send({...sample,asmachta:'0123456789'}),200);
+  assert.equal(await send({transactionCode:'fixture-next',paymentSum:17.5}),200);
+  const inbox=await db`select minor,ref is not null as matched from kh_grow_private.account_deliveries order by minor`;
+  assert.deepEqual(inbox.map(r=>[Number(r.minor),r.matched]),[[100,true],[1750,false]]);
+  assert.equal((await db`select * from kh_grow_private.settled`).length,0);
+  await db`update kh_grow_private.writer_control set account_inbox=false`;
+  console.log('PASS permanent receipt, duplicate and separate publication');
   handler=afterTransaction(cfg);
   const setup=await readFile(new URL('../../scripts/grow-hook-scope.sql',import.meta.url),'utf8');
   for (const invalid of ['',digest(''),null,'malformed']) {

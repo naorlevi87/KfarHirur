@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 
-// Trial-only parser. Nothing parsed here can enter the live payment writer.
+// Private inbox parser. Nothing parsed here can enter the live payment writer.
 const allowedBytes=16384;
 const isObject=v=>v!==null && typeof v==='object' && !Array.isArray(v);
 const types=['application/json','application/x-www-form-urlencoded','multipart/form-data','text/plain'];
@@ -80,7 +80,13 @@ export async function checkFormat(req,today,validSubscription,secretFormat,field
   const candidate=one && date===today && ils && layout!==3 && [1,2].includes(codeKind)
     && validSubscription(data.webhookKey) && data.paymentDesc==='גיוס המונים'
     && !(data.sum!=null && data.paymentSum!=null);
-  return {profile, data:candidate ? data : null, extra,
+  const decimal=/^(\d{1,10})(?:\.(\d{1,2}))?$/.exec(String(amount).trim());
+  const minor=decimal ? Number(decimal[1])*100+Number((decimal[2]||'').padEnd(2,'0')) : 0;
+  const delivery=layout!==3 && ils && [1,2].includes(codeKind) && minor>0 &&
+    !(data.sum!=null && data.paymentSum!=null) &&
+    typeof data.paymentDesc==='string' && data.paymentDesc.trim()==='גיוס המונים'
+    ? {data,minor,date} : null;
+  return {profile,delivery, data:candidate ? data : null, extra,
     flat:format===1 && layout===1 && codeKind===1 && /^\d\d\/\d\d\/\d\d$/.test(day)
       && typeof amount==='string' && ['1','1.0','1.00'].includes(data.paymentSum)
       && data.paymentType==='רגיל' && data.paymentSource==='Payment Links' && method!==2
