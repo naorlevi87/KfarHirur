@@ -1,5 +1,10 @@
 # Permanent campaign counter
 
+The current account event is described in [Grow account hook](grow-account-hook.md).
+Its separate receiver uses a payment-day cutoff and does not require a page ID
+in the delivery. The report configuration below is inactive and mutually exclusive
+with that receiver. Do not use the report setup to activate the account event.
+
 The approved donation URL is in src/data/fundraising/checkout.js. Its suffix
 decodes to 3228817. The earlier report identified 3228720. The identifiers
 have no verified equivalence. Never derive a page ID from the checkout URL.

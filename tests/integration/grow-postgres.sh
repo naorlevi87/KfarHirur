@@ -50,4 +50,6 @@ export QA_WRITER_PASSWORD="$(openssl rand -hex 32)"
 echo "alter role anon login password '$QA_WRITER_PASSWORD';" | qa_database
 export QA_PORT="$(docker port "$name" 5432/tcp | cut -d: -f2)"
 export NODE_EXTRA_CA_CERTS="$temp/server.crt"
+echo "create database kh_account_hook_test template postgres;" | qa_database
+node tests/integration/afterTransaction.mjs
 node tests/integration/grow-postgres.mjs
