@@ -104,3 +104,32 @@ test('documented PaymentLinks envelope separates root and transaction status, ne
   assert.equal(new Set(rows.map(r=>r.event)).size,3);
   assert.doesNotMatch(JSON.stringify(rows),/שולם|1234567/);
 });
+
+test('unassigned mode never implies the source page and retains no payload data', async () => {
+  const rows = [];
+  const receive = createReceiver(null,{secret,review:true,write:async row => { rows.push(row); return 'stored'; }});
+  const data = { transactionId:'100001', paymentLinkProcessId:'3228720', paymentDate:'21/12/26', sum:'1',
+    asmachta:'012345', status:'שולם', payerPhone:'PRIVATE', transactionToken:'SECRET' };
+  async function send(payload) {
+    const req = Readable.from([Buffer.from(payload)]);
+    Object.assign(req,{method:'POST',url:endpoint,headers:{host:'www.kfarhirur.com','content-type':'application/json'}});
+    const res = {setHeader(){},end(text){this.data=JSON.parse(text);}};
+    await receive(req,res);
+    assert.deepEqual(res.data,{received:res.statusCode===200,verified:false,counted:false});
+    return res.statusCode;
+  }
+  const body = extra => JSON.stringify({status:'1',data:{...data,...extra}});
+  for (const extra of [
+    {paymentLinkId:'1'}, {paymentLinkId:null}, {transactionId:undefined}, {paymentLinkProcessId:undefined},
+    {paymentDate:'31/2/26'}, {sum:'1.001'}, {currency:'USD'}, {asmachta:['012345']},
+  ]) assert.equal(await send(body(extra)),422);
+  assert.equal(await send(body().replace('"012345"', '"012345","asmachta":"777"')),422);
+  assert.equal(rows.length,0);
+  assert.equal(await send(body()),200);
+  assert.equal(await send(body({sum:'1.00',paymentDate:'21/12/2026',paymentLinkProcessId:'99'})),200);
+  assert.deepEqual(rows[0], rows[1]);
+  assert.deepEqual(Object.keys(rows[0]).sort(),['event','ref','tx']);
+  for (const value of Object.values(rows[0])) assert.match(value,/^[0-9a-f]{64}$/);
+  assert.equal(await send(body({asmachta:undefined})),200);
+  assert.equal(rows[2].ref,null);
+});

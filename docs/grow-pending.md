@@ -93,3 +93,31 @@ times. Compare times against the trial and inspect any ambiguity manually.
 Even a single candidate only links a ledger ID to a received report. It
 does not verify the callback's contents, status or sender. No public lookup,
 automatic verification, approval or counting is performed.
+
+## Separate unassigned queue for the PaymentLinks dashboard format
+
+The page-bound flow above remains strict. The alternative unassigned flow has
+its own mutually exclusive database switch, signed RPC audience, table, tag
+domain and operator query. Both switches default to off. The unassigned
+parser accepts the documented nested PaymentLinks JSON with a transaction
+number, a process number, payment day and decimal sum. A conflicting explicit
+page is rejected. Missing page information is never inferred, even if the
+process ID happens to equal the target page. No queue row has a page column.
+
+Only HMAC tags for transaction plus day and sum, optional authorization
+reference plus day and sum, and event version are retained with receipt time.
+The bounded queue holds at most 500 unreviewed rows. A committed equivalent
+retry is acknowledged even at capacity. No automatic deletion or promotion
+occurs. Review capacity and retention before use. The signed request is from
+our application to storage. It does not prove who sent the original JSON.
+
+For the one-shekel case independently filter the Grow report by the verified
+fixed page, ILS amount, payment date, and final non-reversed payment status.
+Check the time and insist on one unique ledger record. The [field guide](https://developers.grow.business/reference/server-response-1)
+defines asmachta as the card company approval reference. Confirm the ledger
+field refers to the same code before comparing, preserving any leading zeros.
+Use scripts/grow-unassigned-review.sql privately with bound parameters.
+A reference-only candidate requires manual review. A conflict, missing row,
+repeated reference or multiple versions must never be treated as a match.
+An authorization reference is not a transaction ID. Even a unique match does
+not authenticate a callback. The query never modifies data or the counter.

@@ -22,7 +22,7 @@ class Rejection extends Error {
 // JSON.parse silently keeps the last repeated key. Inspect the original key
 // tokens too, including escaped names and repeated data envelopes. Only run
 // on valid JSON within the byte limit. Do not match keys inside string values.
-function parseEnvelope(text, allowData, pending) {
+function parseEnvelope(text, allowData, pending, review = false) {
   const value = JSON.parse(text);
   if (!value || Array.isArray(value) || typeof value !== 'object') throw new Rejection(400);
   const seen = new Set();
@@ -42,8 +42,9 @@ function parseEnvelope(text, allowData, pending) {
     // Product lists may repeat fields such as "sum". Only the two supported
     // levels contribute facts to the event fingerprint.
     const envelope = stack.length === 1 || (stack.length === 2 && stack[1] === dataStart);
+    const reviewField = review && ['asmachta','paymentDate','paymentLinkProcessId'].includes(key);
     if (key !== 'paymentLinkId' && key !== 'data' &&
-        !(pending && envelope && identityFields.has(key))) continue;
+        !(pending && envelope && (identityFields.has(key) || reviewField))) continue;
     // Grow's PaymentLinks example has status on the envelope and a separate
     // transaction status under data. Never relax page / transaction uniqueness.
     const slot = key === 'status' && stack.length === 2 ? 'data.status' : key;
@@ -61,7 +62,7 @@ function parseEnvelope(text, allowData, pending) {
   return value;
 }
 
-async function parseDelivery(req, identity) {
+async function readBody(req) {
   const mime = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const format = new Map([
     ['application/json','json'],
@@ -79,7 +80,11 @@ async function parseDelivery(req, identity) {
     chunks.push(chunk);
   }
   if (!bytes) throw new Rejection(400);
-  const raw = Buffer.concat(chunks);
+  return { raw: Buffer.concat(chunks), format };
+}
+
+async function parseDelivery(req, identity) {
+  const { raw, format } = await readBody(req);
   const keys = new Set();
   const statuses = new Map();
   function add(key, value, nested = false) {
@@ -145,4 +150,51 @@ export async function readPendingDelivery(req) {
   const report = await parseDelivery(req, identity);
   if (!/^[1-9][0-9]{0,19}$/.test(identity.transactionId ?? '')) throw new Rejection(422);
   return { report, identity };
+}
+
+// This parser is used exclusively by the unassigned queue. No fallback
+// from the page-bound writer and no inference from a process identifier.
+export async function readReviewDelivery(req) {
+  const { raw, format } = await readBody(req);
+  if (format !== 'json') throw new Rejection(415);
+  let root;
+  try {
+    root = parseEnvelope(raw.toString('utf8'), true, true, true);
+  } catch (error) {
+    throw error instanceof Rejection ? error : new Rejection(400);
+  }
+  const data = root.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Rejection(422);
+  for (const level of [root, data]) {
+    if (Object.hasOwn(level,'paymentLinkId') && ![pageId,Number(pageId)].includes(level.paymentLinkId)) {
+      throw new Rejection(422);
+    }
+    for (const key of ['currency','currencyCode']) {
+      if (Object.hasOwn(level,key) && !['ILS','376',376].includes(level[key])) throw new Rejection(422);
+    }
+  }
+  const decimalId = value => (typeof value === 'string' || Number.isSafeInteger(value))
+    && /^[1-9][0-9]{0,19}$/.test(String(value));
+  if (!decimalId(data.transactionId) || !decimalId(data.paymentLinkProcessId)) throw new Rejection(422);
+  if (!['string','number'].includes(typeof data.sum) || Object.hasOwn(data,'paymentSum')) throw new Rejection(422);
+  const parts = /^([0-9]{1,10})(?:\.([0-9]{1,2}))?$/.exec(String(data.sum));
+  if (!parts) throw new Rejection(422);
+  const minor = Number(parts[1]) * 100 + Number((parts[2] ?? '').padEnd(2, '0'));
+  const date = typeof data.paymentDate === 'string' &&
+    /^(\d{1,2})\/(\d{1,2})\/(?:20)?(\d{2})$/.exec(data.paymentDate);
+  if (!date) throw new Rejection(422);
+  const day = '20' + date[3] + '-' + date[2].padStart(2,'0') + '-' + date[1].padStart(2,'0');
+  const parsed = Date.parse(day);
+  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0,10) !== day) throw new Rejection(422);
+  const reference = data.asmachta;
+  if (reference != null && reference !== '' &&
+      (!(typeof reference === 'string' || Number.isSafeInteger(reference)) ||
+       !/^[A-Za-z0-9-]{1,40}$/.test(String(reference)))) throw new Rejection(422);
+  const facts = [root.status, data.status, data.statusCode, data.transactionTypeId,
+    data.eventType, data.originalTransactionId].map(value => {
+      if (value == null) return null;
+      if (!['string','number'].includes(typeof value) || String(value).length > 80) throw new Rejection(422);
+      return String(value);
+    });
+  return { transaction: String(data.transactionId), reference: String(reference ?? ''), day, minor, facts };
 }

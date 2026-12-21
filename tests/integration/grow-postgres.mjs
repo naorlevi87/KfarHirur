@@ -20,9 +20,17 @@ async function rpc(message, mac) {
 }
 // Simulate only the PostgREST transport. All checks and writes use Postgres.
 globalThis.fetch = async (url, opts) => {
-  assert.equal(url.pathname, '/rest/v1/rpc/kh_grow_receive_v1');
+
   const {message,mac} = JSON.parse(opts.body);
   assert.doesNotMatch(message,/NO_PRIVATE_TEXT|481263990012|payerName|transactionToken/);
+  if (url.pathname === '/rest/v1/rpc/kh_grow_review_v1') {
+    const parsed = JSON.parse(message);
+    assert.deepEqual(Object.keys(parsed).sort(),['aud','event','iat','mode','ref','tx']);
+    for (const label of ['tx','event','ref']) assert.match(parsed[label],/^[a-f0-9]{64}$/);
+    const [row] = await limited`select public.kh_grow_review_v1(${message},${mac}) as outcome`;
+    return Response.json(row.outcome);
+  }
+  assert.equal(url.pathname, '/rest/v1/rpc/kh_grow_receive_v1');
   return Response.json(await rpc(message,mac));
 };
 Object.assign(process.env, {
@@ -32,7 +40,8 @@ Object.assign(process.env, {
   GROW_DIAGNOSTIC_WINDOW: '',
 });
 const { default: handler } = await import('../../api/grow/fundraising.js');
-const server = createServer(handler);
+let route = handler;
+const server = createServer((req,res)=>route(req,res));
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const sample = { paymentLinkId:'3228720', transactionId:'481263990012', statusCode:'0',
   sum:'1.00', payerName:'NO_PRIVATE_TEXT', transactionToken:'NO_PRIVATE_TEXT' };
@@ -126,6 +135,56 @@ try {
   await send(retry,200);
   await count(5000);
   console.log('PASS full inbox rejects new writes, accepts committed duplicate only');
+  process.env.GROW_PENDING_INGEST='unassigned-v1';
+  route = (await import('../../api/grow/fundraising.js?review')).default;
+  const data = {...example.data, asmachta:'012345', paymentDate:'21/12/26',
+    transactionToken:'NO_PRIVATE_TEXT',payerPhone:'NO_PRIVATE_TEXT'};
+  const report = {...example,data};
+  const query = await readFile(new URL('../../scripts/grow-unassigned-review.sql',import.meta.url),'utf8');
+  const evidence = [null,'012345','2026-12-21','3228720',100,'ILS',true,true];
+  async function compare(overrides = {}) {
+    const [result] = await sql.unsafe(query,Object.assign([...evidence],overrides));
+    return result.result;
+  }
+  await send(report,503);
+  await assert.rejects(sql`update kh_grow_private.writer_control set allow_unassigned=true`, {code:'23514'});
+  await sql`update kh_grow_private.writer_control set allow_pending=false,allow_unassigned=true`;
+  await assert.rejects(limited`select * from kh_grow_private.unassigned`,{code:'42501'});
+  await assert.rejects(limited`delete from kh_grow_private.unassigned`,{code:'42501'});
+  assert.equal((await limited`select public.kh_grow_review_v1('{}',repeat('0',64)) as r`)[0].r,'denied');
+  await send({...example,data:{...data,paymentLinkId:'2'}},422);
+  await send({...example,data:{...data,paymentDate:'31/02/26'}},422);
+  await send({...example,data:{...data,currency:'USD'}},422);
+  await send({...example,data:{...data,transactionId:undefined}},422);
+  await sql`create constraint trigger fail_commit after insert on kh_grow_private.unassigned
+    deferrable initially deferred for each row execute function public.fail_commit()`;
+  await send(report,503);
+  assert.equal(await compare(),'no_delivery');
+  await sql`drop trigger fail_commit on kh_grow_private.unassigned`;
+  await Promise.all(Array.from({length:12},()=>send(report,200)));
+  const unassigned=await sql`select * from kh_grow_private.unassigned`;
+  assert.equal(unassigned.length,1);
+  assert.deepEqual(Object.keys(unassigned[0]).sort(),['event_tag','received_at','ref_tag','tx_tag']);
+  assert.equal(await compare(),'reference_candidate');
+  assert.equal(await compare({0:'1234567'}),'transaction_candidate');
+  assert.equal(await compare({0:'999'}),'conflicting_ids');
+  assert.equal(await compare({1:'12345'}),'no_delivery');
+  assert.equal(await compare({2:'2026-12-20'}),'no_delivery');
+  for (const changes of [{1:null},{3:'0'},{4:200},{5:'USD'},{6:false},{7:false}]) {
+    assert.equal(await compare(changes),'insufficient_evidence');
+  }
+  await send({...example,data:{...data,transactionId:'1234568',sum:'1.20'}},200);
+  assert.equal(await compare(),'reference_candidate');
+  await send({...example,data:{...data,transactionId:'1234569',sum:'1.00'}},200);
+  assert.equal(await compare(),'ambiguous');
+  await count(5000);
+  await sql`insert into kh_grow_private.unassigned(event_tag,tx_tag)
+    select lpad(i::text,64,'0'),repeat('a',64) from generate_series(1,497) i`;
+  await send({...example,data:{...data,transactionId:'1999999'}},503);
+  await send(report,200);
+  await sql`update kh_grow_private.writer_control set allow_unassigned=false`;
+  await send(report,503);
+  console.log('PASS isolated unassigned HTTP queue: 12 retries, commit failure, no page assignment, reference/date/amount review, duplicate reference and gate closure');
 } finally {
   server.close();
   await Promise.all([sql.end(),limited.end()]);

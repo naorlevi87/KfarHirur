@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { Readable } from 'node:stream';
-import { pageId, readPendingDelivery } from './schema.js';
+import { pageId, readPendingDelivery, readReviewDelivery } from './schema.js';
 
 // Only a trusted operator with the same private key and a known transaction
 // number can look up the corresponding pending group. Never expose as a route.
@@ -37,17 +37,34 @@ export async function pendingRecord(req, secret) {
 
 const keyPattern = /^[a-f0-9]{64}$/;
 
+// A different domain from the page-bound tags. Neither the row nor the
+// digest input contains a page assignment. Only keyed tags leave this function.
+export async function reviewRecord(req, secret) {
+  const { transaction, reference, day, minor, facts } = await readReviewDelivery(req);
+  const stamp = (purpose, value) => createHmac('sha256', secret)
+    .update(JSON.stringify(['grow-review-v1', purpose, value, day, minor]))
+    .digest('hex');
+  return {
+    tx: stamp('tx', transaction),
+    ref: reference ? stamp('ref', reference) : null,
+    event: stamp('event', [transaction, reference, ...facts]),
+  };
+}
+
 function writer(env, mode) {
   const key = env.GROW_WRITER_KEY;
   const apiKey = env.VITE_SUPABASE_ANON_KEY;
   const origin = env.VITE_SUPABASE_URL;
   if (!keyPattern.test(key ?? '') || !keyPattern.test(env.GROW_MATCH_KEY ?? '') ||
       !apiKey || !/^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(origin ?? '')) return {};
-  const url = new URL('/rest/v1/rpc/kh_grow_receive_v1', origin);
+  const review = mode === 'unassigned';
+  const url = new URL(review ? '/rest/v1/rpc/kh_grow_review_v1' : '/rest/v1/rpc/kh_grow_receive_v1', origin);
   return {
     secret: Buffer.from(env.GROW_MATCH_KEY, 'hex'),
+    review,
     async write(row) {
-      const message = JSON.stringify({ ...row, aud: 'kh-grow-v1', mode, iat: Math.floor(Date.now() / 1000) });
+      const aud = review ? 'kh-grow-review-v1' : 'kh-grow-v1';
+      const message = JSON.stringify({ ...row, aud, mode, iat: Math.floor(Date.now() / 1000) });
       const mac = createHmac('sha256', key).update(message).digest('hex');
       const response = await fetch(url, {
         method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5500),
@@ -61,9 +78,9 @@ function writer(env, mode) {
 }
 
 export function configuredInbox(env) {
-  if (env.VERCEL_ENV !== 'production' || env.GROW_PENDING_INGEST !== 'pending-v1') return null;
+  if (env.VERCEL_ENV !== 'production' || !['pending-v1','unassigned-v1'].includes(env.GROW_PENDING_INGEST)) return null;
   if (env.GROW_DIAGNOSTIC_WINDOW) return {};
-  return writer(env, 'pending');
+  return writer(env, env.GROW_PENDING_INGEST === 'unassigned-v1' ? 'unassigned' : 'pending');
 }
 
 // Only accepts a fixed server-generated example. No caller-supplied fields.
@@ -99,7 +116,7 @@ export function createReceiver(fallback, inbox) {
     if (++requests > 60) return finish(429);
     let row;
     try {
-      row = await pendingRecord(req, inbox.secret);
+      row = await (inbox.review ? reviewRecord : pendingRecord)(req, inbox.secret);
     } catch (err) {
       return finish([400, 413, 415, 422].includes(err.code) ? err.code : 503);
     }
