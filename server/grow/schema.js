@@ -152,8 +152,7 @@ export async function readPendingDelivery(req) {
   return { report, identity };
 }
 
-// This parser is used exclusively by the unassigned queue. No fallback
-// from the page-bound writer and no inference from a process identifier.
+// A claimed page is required even for unverified, hash-only review.
 export async function readReviewDelivery(req) {
   const { raw, format } = await readBody(req);
   if (format !== 'json') throw new Rejection(415);
@@ -165,6 +164,7 @@ export async function readReviewDelivery(req) {
   }
   const data = root.data;
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Rejection(422);
+  if (!Object.hasOwn(root,'paymentLinkId') && !Object.hasOwn(data,'paymentLinkId')) throw new Rejection(422);
   for (const level of [root, data]) {
     if (Object.hasOwn(level,'paymentLinkId') && ![pageId,Number(pageId)].includes(level.paymentLinkId)) {
       throw new Rejection(422);
@@ -186,6 +186,8 @@ export async function readReviewDelivery(req) {
   const day = '20' + date[3] + '-' + date[2].padStart(2,'0') + '-' + date[1].padStart(2,'0');
   const parsed = Date.parse(day);
   if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0,10) !== day) throw new Rejection(422);
+  // The ledger has a separate transaction reference. Compare asmachta
+  // only to the card approval code, keeping all leading zeroes.
   const reference = data.asmachta;
   if (reference != null && reference !== '' &&
       (!(typeof reference === 'string' || Number.isSafeInteger(reference)) ||

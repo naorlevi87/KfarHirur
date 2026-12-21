@@ -44,6 +44,7 @@ SQL
 qa_database < supabase/migrations/20261221135903_grow_pending.sql
 qa_database < supabase/migrations/20261221142228_grow_writer.sql
 qa_database < supabase/migrations/20261221151926_grow_unassigned.sql
+qa_database < supabase/migrations/20261221153033_grow_page_review.sql
 export QA_WRITER_PASSWORD="$(openssl rand -hex 32)"
 echo "alter role anon login password '$QA_WRITER_PASSWORD';" | qa_database
 export QA_PORT="$(docker port "$name" 5432/tcp | cut -d: -f2)"

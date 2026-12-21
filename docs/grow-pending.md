@@ -34,7 +34,7 @@ It never uses the website database or Grow account.
 
 ## Deployment gates
 
-The two migrations keep the writer role NOLOGIN and use a dedicated signed
+The migrations keep the writer role NOLOGIN and use a dedicated signed
 capability for the deployment. The public RPC is security invoker. Its private
 gateway verifies the HMAC, audience, time (60 seconds), operation and page
 before allowing a write. The browser key alone cannot authorize ingestion.
@@ -94,30 +94,35 @@ Even a single candidate only links a ledger ID to a received report. It
 does not verify the callback's contents, status or sender. No public lookup,
 automatic verification, approval or counting is performed.
 
-## Separate unassigned queue for the PaymentLinks dashboard format
+## Hash-only review for the fixed page
 
-The page-bound flow above remains strict. The alternative unassigned flow has
-its own mutually exclusive database switch, signed RPC audience, table, tag
-domain and operator query. Both switches default to off. The unassigned
-parser accepts the documented nested PaymentLinks JSON with a transaction
-number, a process number, payment day and decimal sum. A conflicting explicit
-page is rejected. Missing page information is never inferred, even if the
-process ID happens to equal the target page. No queue row has a page column.
+The review flow and legacy pending flow are mutually exclusive and disabled.
+The review flow requires exactly one explicit paymentLinkId of 3228720. The
+documented page-less PaymentLinks sample is rejected, even if the process
+number happens to equal the page number. The old unassigned-v1 setting is
+disabled. The internal table name unassigned reflects that unverified claims
+are never assigned to a campaign or counted. Only keyed tags for transaction,
+card approval (if present) and event version plus a receipt time are retained.
+The day and amount are inputs to the tags. No plaintext payment details persist.
+At capacity (500 rows), only already committed duplicate deliveries succeed.
 
-Only HMAC tags for transaction plus day and sum, optional authorization
-reference plus day and sum, and event version are retained with receipt time.
-The bounded queue holds at most 500 unreviewed rows. A committed equivalent
-retry is acknowledged even at capacity. No automatic deletion or promotion
-occurs. Review capacity and retention before use. The signed request is from
-our application to storage. It does not prove who sent the original JSON.
+The deployment check runs scripts/grow-check-page-review.mjs in the production
+build, with both writers disabled. Its only input is synthetic. The gateway
+checks the signed page, recomputes the example approval tag with Vault, inserts,
+checks, and rolls back the row before updating last_page_review_check. No HTTP
+diagnostic endpoint or provider account is involved.
 
-For the one-shekel case independently filter the Grow report by the verified
-fixed page, ILS amount, payment date, and final non-reversed payment status.
-Check the time and insist on one unique ledger record. The [field guide](https://developers.grow.business/reference/server-response-1)
-defines asmachta as the card company approval reference. Confirm the ledger
-field refers to the same code before comparing, preserving any leading zeros.
-Use scripts/grow-unassigned-review.sql privately with bound parameters.
-A reference-only candidate requires manual review. A conflict, missing row,
-repeated reference or multiple versions must never be treated as a match.
-An authorization reference is not a transaction ID. Even a unique match does
-not authenticate a callback. The query never modifies data or the counter.
+For the ILS 1 trial, independently filter the Grow report by the confirmed
+fixed page, amount, currency, payment day and final non-reversed paid status.
+Check the time and require one unique ledger row. The [field guide](https://developers.grow.business/reference/server-response-1)
+defines asmachta as the card issuer approval. Use the **מספר אישור אשראי**
+field. The separate **מספר אסמכתא** field is a different value.
+Run scripts/grow-unassigned-review.sql in a private parameterized session.
+Bind the second argument as JSON text with only the exact card approval key
+and its original string value, including any leading zeroes. Never copy the
+entire ledger row. A missing code, contradictory identifiers, ambiguity or
+missing delivery leaves the case unresolved. Even a unique approval candidate
+requires manual review and does not establish sender identity.
+
+Do not activate page-review-v2 or its database gate allow_unassigned without
+evidence that Grow supplies a fixed page identifier for this callback.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { createHmac } from 'node:crypto';
 import postgres from 'postgres';
-import { checkWriter, transactionTag } from '../../server/grow/inbox.js';
+import { checkPageReview, checkWriter, transactionTag } from '../../server/grow/inbox.js';
 
 const { QA_PORT: port, QA_WRITER_PASSWORD: password, POSTGRES_PASSWORD } = process.env;
 assert.ok(/^\d+$/.test(port) && password && POSTGRES_PASSWORD);
@@ -25,7 +25,9 @@ globalThis.fetch = async (url, opts) => {
   assert.doesNotMatch(message,/NO_PRIVATE_TEXT|481263990012|payerName|transactionToken/);
   if (url.pathname === '/rest/v1/rpc/kh_grow_review_v1') {
     const parsed = JSON.parse(message);
-    assert.deepEqual(Object.keys(parsed).sort(),['aud','event','iat','mode','ref','tx']);
+    assert.deepEqual(Object.keys(parsed).sort(),['aud','event','iat','mode','page','ref','tx']);
+    assert.equal(parsed.page,3228720);
+    assert.equal(parsed.aud,'kh-grow-page-review-v2');
     for (const label of ['tx','event','ref']) assert.match(parsed[label],/^[a-f0-9]{64}$/);
     const [row] = await limited`select public.kh_grow_review_v1(${message},${mac}) as outcome`;
     return Response.json(row.outcome);
@@ -88,7 +90,14 @@ try {
   assert.equal(await checkWriter({...process.env,GROW_PENDING_INGEST:''}),true);
   await count(0);
   assert.ok((await sql`select last_synthetic_check from kh_grow_private.writer_control`)[0].last_synthetic_check);
+  const closed = {...process.env,GROW_PENDING_INGEST:''};
+  assert.equal(await checkPageReview(process.env),false);
+  assert.equal(await checkPageReview({...closed,GROW_MATCH_KEY:'a'.repeat(64)}),false);
+  assert.equal(await checkPageReview(closed),true);
+  assert.equal((await sql`select count(*)::int n from kh_grow_private.unassigned`)[0].n,0);
+  assert.ok((await sql`select last_page_review_check from kh_grow_private.writer_control`)[0].last_page_review_check);
   await sql`update kh_grow_private.writer_control set allow_pending=true`;
+  assert.equal(await checkPageReview(closed),false);
   console.log('PASS missing/expired signature, database gate, isolated rollback and separate receipt');
   await send({...sample,paymentLinkId:undefined},422);
   await send({...sample,paymentLinkId:'999'},422);
@@ -135,13 +144,14 @@ try {
   await send(retry,200);
   await count(5000);
   console.log('PASS full inbox rejects new writes, accepts committed duplicate only');
-  process.env.GROW_PENDING_INGEST='unassigned-v1';
+  process.env.GROW_PENDING_INGEST='page-review-v2';
   route = (await import('../../api/grow/fundraising.js?review')).default;
-  const data = {...example.data, asmachta:'012345', paymentDate:'21/12/26',
+  const data = {...example.data, paymentLinkId:'3228720', asmachta:'012345', paymentDate:'21/12/26',
     transactionToken:'NO_PRIVATE_TEXT',payerPhone:'NO_PRIVATE_TEXT'};
   const report = {...example,data};
   const query = await readFile(new URL('../../scripts/grow-unassigned-review.sql',import.meta.url),'utf8');
-  const evidence = [null,'012345','2026-12-21','3228720',100,'ILS',true,true];
+  const approval = code => JSON.stringify({'מספר אישור אשראי':code});
+  const evidence = [null,approval('012345'),'2026-12-21','3228720',100,'ILS',true,true];
   async function compare(overrides = {}) {
     const [result] = await sql.unsafe(query,Object.assign([...evidence],overrides));
     return result.result;
@@ -152,7 +162,15 @@ try {
   await assert.rejects(limited`select * from kh_grow_private.unassigned`,{code:'42501'});
   await assert.rejects(limited`delete from kh_grow_private.unassigned`,{code:'42501'});
   assert.equal((await limited`select public.kh_grow_review_v1('{}',repeat('0',64)) as r`)[0].r,'denied');
+  await send({...example,data:{...data,paymentLinkId:undefined}},422);
   await send({...example,data:{...data,paymentLinkId:'2'}},422);
+  assert.equal(await checkPageReview(closed),false);
+  for (const page of [undefined, 1]) {
+    const message = JSON.stringify({aud:'kh-grow-page-review-v2',mode:'page-review',page,
+      iat:Math.floor(Date.now()/1000),tx:'a'.repeat(64),ref:'b'.repeat(64),event:'c'.repeat(64)});
+    const mac = createHmac('sha256',process.env.GROW_WRITER_KEY).update(message).digest('hex');
+    assert.equal((await limited`select public.kh_grow_review_v1(${message},${mac}) as r`)[0].r,'denied');
+  }
   await send({...example,data:{...data,paymentDate:'31/02/26'}},422);
   await send({...example,data:{...data,currency:'USD'}},422);
   await send({...example,data:{...data,transactionId:undefined}},422);
@@ -165,16 +183,20 @@ try {
   const unassigned=await sql`select * from kh_grow_private.unassigned`;
   assert.equal(unassigned.length,1);
   assert.deepEqual(Object.keys(unassigned[0]).sort(),['event_tag','received_at','ref_tag','tx_tag']);
-  assert.equal(await compare(),'reference_candidate');
+  assert.equal(await compare(),'approval_candidate');
   assert.equal(await compare({0:'1234567'}),'transaction_candidate');
   assert.equal(await compare({0:'999'}),'conflicting_ids');
-  assert.equal(await compare({1:'12345'}),'no_delivery');
+  assert.equal(await compare({1:approval('12345')}),'no_delivery');
   assert.equal(await compare({2:'2026-12-20'}),'no_delivery');
+  for (const bad of [{'מספר אסמכתא':'012345'}, {'מספר אישור אשראי':12345},
+       {'מספר אישור אשראי':'012345','מספר אסמכתא':'999'}]) {
+    assert.equal(await compare({1:JSON.stringify(bad)}),'insufficient_evidence');
+  }
   for (const changes of [{1:null},{3:'0'},{4:200},{5:'USD'},{6:false},{7:false}]) {
     assert.equal(await compare(changes),'insufficient_evidence');
   }
   await send({...example,data:{...data,transactionId:'1234568',sum:'1.20'}},200);
-  assert.equal(await compare(),'reference_candidate');
+  assert.equal(await compare(),'approval_candidate');
   await send({...example,data:{...data,transactionId:'1234569',sum:'1.00'}},200);
   assert.equal(await compare(),'ambiguous');
   await count(5000);
@@ -184,7 +206,7 @@ try {
   await send(report,200);
   await sql`update kh_grow_private.writer_control set allow_unassigned=false`;
   await send(report,503);
-  console.log('PASS isolated unassigned HTTP queue: 12 retries, commit failure, no page assignment, reference/date/amount review, duplicate reference and gate closure');
+  console.log('PASS page-only approval comparison, synthetic rollback, retries, commit failure, duplicate approval and gate closure');
 } finally {
   server.close();
   await Promise.all([sql.end(),limited.end()]);

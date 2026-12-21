@@ -57,14 +57,14 @@ function writer(env, mode) {
   const origin = env.VITE_SUPABASE_URL;
   if (!keyPattern.test(key ?? '') || !keyPattern.test(env.GROW_MATCH_KEY ?? '') ||
       !apiKey || !/^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(origin ?? '')) return {};
-  const review = mode === 'unassigned';
+  const review = mode === 'page-review' || mode === 'check-page-review';
   const url = new URL(review ? '/rest/v1/rpc/kh_grow_review_v1' : '/rest/v1/rpc/kh_grow_receive_v1', origin);
   return {
     secret: Buffer.from(env.GROW_MATCH_KEY, 'hex'),
     review,
     async write(row) {
-      const aud = review ? 'kh-grow-review-v1' : 'kh-grow-v1';
-      const message = JSON.stringify({ ...row, aud, mode, iat: Math.floor(Date.now() / 1000) });
+      const aud = review ? 'kh-grow-page-review-v2' : 'kh-grow-v1';
+      const message = JSON.stringify({ ...row, page: Number(pageId), aud, mode, iat: Math.floor(Date.now() / 1000) });
       const mac = createHmac('sha256', key).update(message).digest('hex');
       const response = await fetch(url, {
         method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5500),
@@ -78,9 +78,9 @@ function writer(env, mode) {
 }
 
 export function configuredInbox(env) {
-  if (env.VERCEL_ENV !== 'production' || !['pending-v1','unassigned-v1'].includes(env.GROW_PENDING_INGEST)) return null;
+  if (env.VERCEL_ENV !== 'production' || !['pending-v1','page-review-v2'].includes(env.GROW_PENDING_INGEST)) return null;
   if (env.GROW_DIAGNOSTIC_WINDOW) return {};
-  return writer(env, env.GROW_PENDING_INGEST === 'unassigned-v1' ? 'unassigned' : 'pending');
+  return writer(env, env.GROW_PENDING_INGEST === 'page-review-v2' ? 'page-review' : 'pending');
 }
 
 // Only accepts a fixed server-generated example. No caller-supplied fields.
@@ -94,6 +94,19 @@ export async function checkWriter(env) {
   }))]);
   input.headers = { 'content-type': 'application/json' };
   return await inbox.write(await pendingRecord(input, inbox.secret)) === 'checked';
+}
+
+// Deployment-side check only. No network listener, user input or real charge.
+export async function checkPageReview(env) {
+  if (env.VERCEL_ENV !== 'production' || env.GROW_PENDING_INGEST || env.GROW_DIAGNOSTIC_WINDOW) return false;
+  const inbox = writer(env, 'check-page-review');
+  if (!inbox.write) return false;
+  const input = Readable.from([Buffer.from(JSON.stringify({ data: {
+    paymentLinkId: pageId, paymentLinkProcessId:'11', transactionId:'99999999999999999999',
+    sum:'1.00', currency:'ILS', asmachta:'000012', paymentDate:'02/01/2000', eventType:randomUUID(),
+  } }))]);
+  input.headers = { 'content-type': 'application/json' };
+  return await inbox.write(await reviewRecord(input,inbox.secret)) === 'checked';
 }
 
 export function createReceiver(fallback, inbox) {

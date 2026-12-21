@@ -24,6 +24,7 @@ test('preview and missing/unsafe config cannot enable durable ingestion', () => 
   const env = { VERCEL_ENV: 'production', GROW_PENDING_INGEST: 'pending-v1', GROW_MATCH_KEY: secret.toString('hex') };
   assert.equal(configuredInbox({ ...env, VERCEL_ENV:'preview' }), null);
   assert.equal(configuredInbox({ VERCEL_ENV:'production' }), null);
+  assert.equal(configuredInbox({...env,GROW_PENDING_INGEST:'unassigned-v1'}),null);
   const full = { ...env, GROW_WRITER_KEY: randomBytes(32).toString('hex'), VITE_SUPABASE_ANON_KEY: 'local',
     VITE_SUPABASE_URL: 'https://exampleexampleexampl.supabase.co' };
   assert.equal(typeof configuredInbox(full).write, 'function');
@@ -105,10 +106,10 @@ test('documented PaymentLinks envelope separates root and transaction status, ne
   assert.doesNotMatch(JSON.stringify(rows),/שולם|1234567/);
 });
 
-test('unassigned mode never implies the source page and retains no payload data', async () => {
+test('review needs the exact page, never infers it from a process and retains no payload data', async () => {
   const rows = [];
   const receive = createReceiver(null,{secret,review:true,write:async row => { rows.push(row); return 'stored'; }});
-  const data = { transactionId:'100001', paymentLinkProcessId:'3228720', paymentDate:'21/12/26', sum:'1',
+  const data = { paymentLinkId:'3228720', transactionId:'100001', paymentLinkProcessId:'3228720', paymentDate:'21/12/26', sum:'1',
     asmachta:'012345', status:'שולם', payerPhone:'PRIVATE', transactionToken:'SECRET' };
   async function send(payload) {
     const req = Readable.from([Buffer.from(payload)]);
@@ -120,7 +121,7 @@ test('unassigned mode never implies the source page and retains no payload data'
   }
   const body = extra => JSON.stringify({status:'1',data:{...data,...extra}});
   for (const extra of [
-    {paymentLinkId:'1'}, {paymentLinkId:null}, {transactionId:undefined}, {paymentLinkProcessId:undefined},
+    {paymentLinkId:undefined}, {paymentLinkId:'1'}, {paymentLinkId:null}, {transactionId:undefined}, {paymentLinkProcessId:undefined},
     {paymentDate:'31/2/26'}, {sum:'1.001'}, {currency:'USD'}, {asmachta:['012345']},
   ]) assert.equal(await send(body(extra)),422);
   assert.equal(await send(body().replace('"012345"', '"012345","asmachta":"777"')),422);
