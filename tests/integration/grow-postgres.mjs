@@ -1,3 +1,4 @@
+import { checkSettlement } from './settled.mjs';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
@@ -207,6 +208,7 @@ try {
   await sql`update kh_grow_private.writer_control set allow_unassigned=false`;
   await send(report,503);
   console.log('PASS page-only approval comparison, synthetic rollback, retries, commit failure, duplicate approval and gate closure');
+  await checkSettlement(sql,limited,process.env);
 } finally {
   server.close();
   await Promise.all([sql.end(),limited.end()]);

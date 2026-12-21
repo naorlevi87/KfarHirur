@@ -3,13 +3,14 @@
 // Non-text config (URLs, numbers) stays hardcoded here — not DB content.
 
 import { useEffect, useState } from 'react';
+import { checkout } from '../../data/fundraising/checkout.js';
 import { useAppContext } from '../../app/appState/useAppContext.js';
 import { fetchPageContent } from '../../data/pageContent/pageContent.queries.js';
 import { buildDbOverlay } from '../../data/pageContent/resolvePageContent.js';
 
 // Static config — not user-editable copy, intentionally kept in code.
 const CONFIG = {
-  donateUrl: 'https://pay.grow.link/668e556e129d64d2d124e380300a1133-MzIyODgxNw',
+  donateUrl: checkout,
   visitUrl:  'https://ontopo.com/he/il/page/jozveloz?source=kfarhirur',
 };
 

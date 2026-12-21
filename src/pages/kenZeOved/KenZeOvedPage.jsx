@@ -3,6 +3,7 @@
 // All copy from useKenZeOvedPageData. Motion via staggered section entries.
 // Financial transparency section is hidden pending content — set SHOW_TRANSPARENCY = true to re-enable.
 
+import { useFundraisingTotal } from '../../data/fundraising/useFundraisingTotal.js';
 import { Fragment, useCallback, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import './KenZeOvedPage.css';
@@ -17,6 +18,9 @@ import { DonateButton } from './DonateButton.jsx';
 import { VideoEmbed } from './VideoEmbed.jsx';
 
 const SHOW_TRANSPARENCY = false;
+const shekels = new Intl.NumberFormat('he-IL', {
+  style: 'currency', currency: 'ILS', minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
 
 // Single \n inside a paragraph → <br>. Double \n is already a paragraph break (handled by split above).
 function renderLines(text) {
@@ -41,6 +45,7 @@ const blockVariants = {
 };
 
 export function KenZeOvedPage() {
+  const total = useFundraisingTotal();
   const reducedMotion = useReducedMotion();
   const { locale } = useAppContext();
   const ui = resolveKenZeOvedUIContent(locale);
@@ -99,6 +104,12 @@ export function KenZeOvedPage() {
             {shortId ? <InlineFilm videoId={shortId} poster="/stories/joz.jpg" title="לצפייה בסרטון הקצר" />
               : <VideoEmbed value={videoShort} autoplay />}
           </motion.section>
+        )}
+
+        {total !== null && (
+          <p className="kig-total" role="status" aria-atomic="true">
+            גייסנו עד עכשיו <bdi>{shekels.format(total / 100)}</bdi>
+          </p>
         )}
 
         {/* Block 3 — CTAs */}

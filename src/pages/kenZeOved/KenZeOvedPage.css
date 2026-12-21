@@ -387,3 +387,18 @@
     min-height: 13rem;
   }
 }
+
+.kig-total {
+  margin: 0;
+  color: var(--text-heading);
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: center;
+}
+.kig-total bdi {
+  display: block;
+  font-size: clamp(1.9rem, 8vw, 2.75rem);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
