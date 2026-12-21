@@ -4,7 +4,7 @@
 // Financial transparency section is hidden pending content — set SHOW_TRANSPARENCY = true to re-enable.
 
 import { Fragment, useCallback, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import './KenZeOvedPage.css';
 import { getText } from '../../utils/content/getText.js';
 import { useAppContext } from '../../app/appState/useAppContext.js';
@@ -41,6 +41,7 @@ const blockVariants = {
 };
 
 export function KenZeOvedPage() {
+  const reducedMotion = useReducedMotion();
   const { locale } = useAppContext();
   const ui = resolveKenZeOvedUIContent(locale);
   const { data, loading } = useKenZeOvedPageData();
@@ -74,7 +75,7 @@ export function KenZeOvedPage() {
       <motion.div
         className="kig-inner"
         variants={containerVariants}
-        initial="hidden"
+        initial={reducedMotion ? false : "hidden"}
         animate="visible"
       >
         {/* Block 1 — Story header */}

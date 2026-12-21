@@ -77,7 +77,7 @@ function PublishedBlocks({ blocks }) {
       }}>
       <div className="dana-viewer-controls"><button className="tl-preview__close-expanded" type="button" onClick={close} aria-label="סגירת הגדלה">×</button></div>
       <ZoomablePhoto key={selected.url} src={selected.url} alt={selected.caption || ''} onClose={close}
-        onSwipe={photos.length > 1 ? () => setIndex((index+1)%photos.length) : undefined}/>
+        onSwipe={photos.length > 1 ? step => setIndex((index + step + photos.length) % photos.length) : undefined}/>
       {photos.length>1 && <div className="dana-viewer-pages" role="group" aria-label="תמונות">
         {photos.map((photo,i) => <button key={i} type="button" aria-label={'צילום '+(i+1)} aria-pressed={index===i} onClick={() => setIndex(i)} />)}
       </div>}

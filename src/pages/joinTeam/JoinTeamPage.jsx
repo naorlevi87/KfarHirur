@@ -3,7 +3,7 @@
 // Kitchen + hospitality each open a prefilled WhatsApp message to the team contact.
 
 import { Fragment, useLayoutEffect, useRef } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useJoinTeamPageData } from './resolveJoinTeamPageData.js';
 import { KitchenFilm } from './KitchenFilm.jsx';
 import './JoinTeamPage.css';
@@ -64,6 +64,7 @@ function ContactSection({ section, headingId }) {
 }
 
 export function JoinTeamPage() {
+  const reducedMotion = useReducedMotion();
   const { data, loading } = useJoinTeamPageData();
 
   const page = useRef(null);
@@ -80,7 +81,7 @@ export function JoinTeamPage() {
       <motion.div
         className="jt-inner"
         variants={containerVariants}
-        initial="hidden"
+        initial={reducedMotion ? false : "hidden"}
         animate="visible"
       >
         <motion.section className="jt-intro" variants={blockVariants} aria-labelledby="jt-generalHeading">

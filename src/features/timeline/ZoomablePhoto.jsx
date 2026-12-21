@@ -81,7 +81,8 @@ export function ZoomablePhoto({ src, alt, onClose, onSwipe }) {
     const dy = Math.abs(end.y - start.y);
     if (dx > 45 && dx > dy * 1.4) {
       gesture.current = true;
-      onSwipe();
+      // RTL gallery: a swipe to the right reveals the next photo.
+      onSwipe(end.x > start.x ? 1 : -1);
     }
   }
 
