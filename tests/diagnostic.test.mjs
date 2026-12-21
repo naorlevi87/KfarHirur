@@ -87,14 +87,20 @@ test('simulation requires explicit marker and drops real deliveries', async () =
   assert.equal((await admin('GET')).report.received, true);
 });
 
-test('form and multipart retain only known keys and reject explicit page mismatch', async () => {
+test('JSON, form and multipart retain only known keys for one explicit page', async () => {
   const data = new FormData();
   data.set('transactionId', 'private');
+  data.set('paymentLinkId', '3228720');
   data.set('cardSuffix', '0000');
   const form = new Response(data);
   for (const [content, type, format, fields] of [
-    ['data%5Bsum%5D=1&payerPhone=no', 'application/x-www-form-urlencoded', 'form', ['sum']],
-    [await form.text(), form.headers.get('content-type'), 'multipart', ['transactionId']],
+    [JSON.stringify({ paymentLinkId: 3228720, note: '"paymentLinkId":123', data: { sum: 1 } }),
+      'application/json', 'json', ['paymentLinkId', 'sum']],
+    ['data%5BpaymentLinkId%5D=3228720&data%5Bsum%5D=1&payerPhone=no',
+      'application/x-www-form-urlencoded', 'form', ['paymentLinkId', 'sum']],
+    ['data=' + encodeURIComponent('{"paymentLinkId":"3228720","statusCode":"x"}'),
+      'application/x-www-form-urlencoded', 'form', ['paymentLinkId', 'statusCode']],
+    [await form.text(), form.headers.get('content-type'), 'multipart', ['transactionId', 'paymentLinkId']],
   ]) {
     const { admin, post } = setup();
     await admin('PUT');
@@ -102,6 +108,53 @@ test('form and multipart retain only known keys and reject explicit page mismatc
     assert.equal((await admin('GET')).report, null);
     await post(content, { 'content-type': type });
     assert.deepEqual((await admin('GET')).report, { received: true, format, fields });
+  }
+});
+
+async function assertNoSample(content, type) {
+  const { admin, post, saved } = setup();
+  await admin('PUT');
+  await post(content, { 'content-type': type });
+  assert.equal((await admin('GET')).report, null);
+  // Only the window flag and content-independent request budget may exist.
+  assert.deepEqual([...saved.values()], ['active', 1]);
+  await post();
+  assert.deepEqual((await admin('GET')).report.fields, ['transactionId', 'paymentLinkId', 'sum']);
+}
+
+test('unscoped, malformed and ambiguous JSON leave no sample, including escaped duplicate keys', async () => {
+  for (const content of [
+    '{"transactionId":"private","sum":5}',
+    '{"paymentLinkProcessId":3228720,"paymentLinkId":null}',
+    '{"data":{"paymentLinkProcessId":3228720,"transactionId":"private"}}',
+    '{"paymentLinkId":0,"paymentLinkId":"3228720"}',
+    '{"paymentLinkId":0,"paymentLink\\u0049d":"3228720"}',
+    '{"data":{"paymentLinkId":0},"data":{"paymentLinkId":3228720}}',
+    '{"paymentLinkId":3228720,"data":{"paymentLinkId":3228720}}',
+    '{"paymentLinkId":3228720,"data":{"paymentLinkId":1}}',
+    '{"paymentLinkId":3228720,"data[paymentLinkId]":"1"}',
+    '{"paymentLinkId":3228720.00000000001}',
+    '{"paymentLinkId":" 3228720"}',
+    '{"paymentLinkId":["3228720"]}',
+    '{"other":{"paymentLinkId":3228720},"statusCode":1}',
+  ]) await assertNoSample(content, 'application/json');
+});
+
+test('form and multipart reject missing, repeated and conflicting IDs before storing a sample', async () => {
+  for (const pairs of [
+    [['sum', '22'], ['transactionId', 'private']],
+    [['paymentLinkId', '3228720'], ['paymentLinkId', '3228720']],
+    [['paymentLinkId', '0'], ['data[paymentLinkId]', '3228720']],
+    [['paymentLinkId', '3228720'], ['data', '{"paymentLinkId":1}']],
+    [['paymentLinkId', '3228720'], ['data', '{"other":{"paymentLinkId":1}}']],
+    [['data', '{"sum":1}'], ['data', '{"paymentLinkId":3228720}']],
+    [['data', '{"paymentLinkId":1,"paymentLinkId":3228720}']],
+  ]) {
+    await assertNoSample(new URLSearchParams(pairs).toString(), 'application/x-www-form-urlencoded');
+    const form = new FormData();
+    for (const [key, value] of pairs) form.append(key, value);
+    const response = new Response(form);
+    await assertNoSample(await response.text(), response.headers.get('content-type'));
   }
 });
 

@@ -7,9 +7,36 @@ const allowed = [
   'paymentDate', 'processId', 'eventType', 'originalTransactionId',
 ];
 const limit = 16384;
+const pageId = '3228720';
 class Rejection extends Error {
   constructor(code) { super('rejected'); this.code = code; }
 }
+
+// JSON.parse silently keeps the last repeated key. Inspect the original key
+// tokens too, including escaped names and repeated data envelopes. Only run
+// on valid JSON within the byte limit. Do not match keys inside string values.
+function parseEnvelope(text, allowData = false) {
+  const value = JSON.parse(text);
+  if (!value || Array.isArray(value) || typeof value !== 'object') throw new Rejection(400);
+  const seen = new Set();
+  for (const match of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:\s*)?/g)) {
+    if (!match[2]) continue;
+    const key = JSON.parse(match[1]);
+    if (key === 'data[paymentLinkId]') throw new Rejection(422);
+    if (key !== 'paymentLinkId' && key !== 'data') continue;
+    if (seen.has(key)) throw new Rejection(422);
+    seen.add(key);
+    if (key === 'paymentLinkId') {
+      // A decimal rounded to the expected integer is still a different ID.
+      const start = match.index + match[0].length;
+      if (text[start] !== '"' && text.slice(start).match(/^[^,\s}]+/)?.[0] !== pageId) throw new Rejection(422);
+    }
+  }
+  if (seen.has('paymentLinkId') && !Object.hasOwn(value, 'paymentLinkId') &&
+      !(allowData && value.data && Object.hasOwn(value.data, 'paymentLinkId'))) throw new Rejection(422);
+  return value;
+}
+
 export async function inspectDelivery(req) {
   const mime = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   const format = new Map([
@@ -33,7 +60,9 @@ export async function inspectDelivery(req) {
   function add(key, value) {
     const name = key.replace(/^data\[([a-zA-Z]+)\]$/, '$1');
     if (!allowed.includes(name)) return;
-    if (name === 'paymentLinkId' && !['3228720',3228720].includes(value)) throw new Rejection(422);
+    if (name === 'paymentLinkId') {
+      if (keys.has(name) || (value !== pageId && value !== Number(pageId))) throw new Rejection(422);
+    }
     if (typeof value === 'object' || typeof value === 'undefined') return;
     keys.add(name);
   }
@@ -43,20 +72,23 @@ export async function inspectDelivery(req) {
   }
   try {
     if (format === 'json') {
-      const body = JSON.parse(raw.toString('utf8'));
+      const body = parseEnvelope(raw.toString('utf8'), true);
       object(body);
       if (body.data != null) object(body.data);
     } else {
       const fields = await new Response(raw, {headers:{'content-type': req.headers['content-type']}}).formData();
+      if (fields.getAll('data').length > 1) throw new Rejection(422);
       for (const [key,value] of fields) {
         if (typeof value !== 'string') throw new Rejection(415);
-        if (key === 'data') object(JSON.parse(value));
+        if (key === 'data') object(parseEnvelope(value));
         else add(key,value);
       }
     }
   } catch (error) {
     throw error instanceof Rejection ? error : new Rejection(400);
   }
-  if (!keys.size) throw new Rejection(422);
+  // A process identifier cannot stand in for a payment page. The page
+  // declaration scopes diagnostics only and is never proof of origin.
+  if (!keys.has('paymentLinkId')) throw new Rejection(422);
   return {format, fields:allowed.filter(key => keys.has(key))};
 }
