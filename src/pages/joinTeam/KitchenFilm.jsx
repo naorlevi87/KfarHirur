@@ -16,7 +16,7 @@ export function KitchenFilm() {
   return (
       <figure className="crew-film">
         <figcaption id="crew-film-title">דקה במטבח של הג׳וז</figcaption>
-        <div className="crew-screen">
+        <div className="crew-screen" data-art-unit data-art-ignore>
           {status === 'idle' && <button className="crew-play" type="button" onClick={() => player.current.start()} aria-label="לצפייה בסרטון מהמטבח">
             <span className="film-play" aria-hidden="true" />
           </button>}

@@ -1,5 +1,5 @@
 // src/pages/home/FundraisingVideo.jsx
-// Autoplay looping video (no controls). Sound off by default, mute toggle bottom-right.
+// Looping video, muted by default.
 
 import { useRef, useState } from 'react';
 import './FundraisingVideo.css';
@@ -7,6 +7,9 @@ import './FundraisingVideo.css';
 export function FundraisingVideo({ src }) {
   const videoRef = useRef(null);
   const [muted, setMuted] = useState(true);
+
+  const [playing, setPlaying] = useState(false);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function toggleSound() {
     const v = videoRef.current;
@@ -16,18 +19,27 @@ export function FundraisingVideo({ src }) {
   }
 
   return (
-    <div className="fv-wrap">
+    <div className="fv-wrap" data-art-unit data-art-ignore>
       <video
         ref={videoRef}
         src={src}
         className="fv-video"
-        autoPlay
+        autoPlay={!reduced}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
         loop
         muted
         playsInline
         disablePictureInPicture
         controlsList="nodownload nofullscreen noremoteplayback"
       />
+      <button type="button" className="fv-sound-btn fv-play-btn"
+        aria-label={playing ? 'עצירת הסרטון' : 'ניגון הסרטון'}
+        onClick={() => playing ? videoRef.current.pause() : videoRef.current.play().catch(() => setPlaying(false))}>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d={playing ? 'M5 4h5v16H5zM14 4h5v16h-5z' : 'M6 3v18l14-9z'} />
+        </svg>
+      </button>
       <button
         className="fv-sound-btn"
         onClick={toggleSound}

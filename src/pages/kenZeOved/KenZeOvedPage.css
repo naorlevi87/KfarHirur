@@ -187,6 +187,8 @@
   color: var(--text-section);
 }
 
+.kig-manualLink {display:grid;gap:.35rem;margin-top:1rem}
+.kig-manualLink input {width:100%;min-width:0;border:1px solid currentColor;padding:.5rem;border-radius:6px}
 .kig-shareActions {
   display: flex;
   flex-direction: row;

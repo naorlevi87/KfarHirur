@@ -1,5 +1,5 @@
 /* src/pages/home/FundraisingVideo.css */
-/* Autoplay loop video block — no controls, sound toggle bottom-right */
+/* Video with pause and sound controls */
 
 .fv-wrap {
   position: relative;
@@ -32,6 +32,8 @@
   padding: 8px;
   transition: background 0.18s ease;
 }
+
+.fv-play-btn {right:auto;left:.75rem}
 
 .fv-sound-btn:hover {
   background: var(--overlay-dark-lg);

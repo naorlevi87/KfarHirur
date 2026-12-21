@@ -47,7 +47,7 @@ export function HomeCarousel({ images, altPrefix = '' }) {
   const single = images.length === 1;
 
   return (
-    <div className="photo-sequence" data-art-ignore>
+    <div className="photo-sequence" data-art-unit data-art-ignore>
     <Swiper
       a11y={{ paginationBulletMessage: 'מעבר לתמונה {{index}}', slideLabelMessage: '{{index}} מתוך {{slidesLength}}' }}
       role="region"

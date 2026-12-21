@@ -537,7 +537,7 @@ function touchSpark(root,to,touch) {
 
 export function changeConsciousness({root, canvas, scrollElement, from, to, commit, touch}) {
   function immediate(){
-    const layout=root?.querySelector('[data-voice-reading]') && sceneLayout(root,scrollElement);
+    const layout=root && scrollElement && sceneLayout(root,scrollElement);
     if(layout){
       flushSync(commit);
       layout.preserveScroll();
@@ -565,11 +565,11 @@ export function changeConsciousness({root, canvas, scrollElement, from, to, comm
   const onTimelineMove=e=>{if(e.target.closest?.(".tl-feature")&&!e.target.closest?.(".tl-preview"))clearSpatial();};
   root.addEventListener("pointerdown",onTimelineMove,true);
   root.addEventListener("wheel",onTimelineMove,true);
-  const finish = () => {
+  const finish = (cancelPending=false) => {
     if(ended)return;
     ended=true;
     cancelAnimationFrame(frame);
-    if(!switched){switched=true;commit();}
+    if(!switched && !cancelPending){switched=true;commit();}
     finishReading?.();
     canvas.hidden=true;
     root.removeEventListener('pointerdown',onTimelineMove,true);
@@ -652,5 +652,12 @@ export function changeConsciousness({root, canvas, scrollElement, from, to, comm
     if(p<1)frame=requestAnimationFrame(tick);else { delete root.dataset.artCopyOut;finish(); }
   }
   tick(start);
-  return () => {delete root.dataset.artCopyOut;finish();};
+  // A second tap before the midpoint cancels the uncommitted change.
+  const stop=()=>finish();
+  stop.cancelPending=()=>{
+    const pending=!switched;
+    finish(true);
+    return pending;
+  };
+  return stop;
 }

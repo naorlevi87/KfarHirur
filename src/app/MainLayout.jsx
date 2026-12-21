@@ -88,10 +88,7 @@ export function MainLayout() {
       return;
     }
     if (!artTheme) { setMode(to); return; }
-    if (rootRef.current?.dataset.artChanging) {
-      stopTransition.current?.();
-      if (rootRef.current.dataset.consciousnessMode === to) return;
-    }
+    if (root.dataset.artChanging && stopTransition.current?.cancelPending?.()) return;
     stopTransition.current = changeConsciousness({
       root: rootRef.current, canvas: canvasRef.current, scrollElement: scrollRef.current,
       from: mode, to, commit: () => setMode(to),
@@ -124,7 +121,7 @@ export function MainLayout() {
       <SiteHeader onChangeMode={changeMode} artTheme={artTheme} isMenuOpen={isMenuOpen} onToggleMenu={toggleMenu} />
       <HamburgerMenu onOpenAuth={() => {closeMenu();setIsAuthModalOpen(true);}} pauseArt={pauseArt} onPauseArt={artTheme ? setPauseArt : null} isOpen={isMenuOpen} onClose={closeMenu} />
       <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} copy={resolveSiteShellContent(locale).auth ?? {}} />
-      <main inert={isMenuOpen} ref={scrollRef} onScroll={artTheme ? onScroll : undefined} className="main-layout-content">
+      <main inert={isMenuOpen || isAuthModalOpen} ref={scrollRef} onScroll={artTheme ? onScroll : undefined} className="main-layout-content">
         <Outlet context={{pauseArt}} />
       </main>
     </div>

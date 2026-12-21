@@ -397,6 +397,15 @@
 .tl-block-embed--facebook iframe { min-height: 300px; }
 
 .moment-reader-glyphs{display:block}
+/* Both versions occupy one slot, so a different line break doesn't relocate the card. */
+.moment-voices {display:grid; grid-template-columns:minmax(0,1fr)}
+.moment-voices > span {grid-area:1/1}
+.moment-voices > span + span {visibility:hidden}
+.tl-teaser p:has(.moment-voices) {display:block; max-height:6.7em}
+@media(max-height:480px){.tl-teaser p:has(.moment-voices){max-height:4.02em}}
+.tl-block-embed--facebook .tl-facebook-link {display:block; padding:.75rem; color:#242b65; text-decoration:underline}
+.tl-feature--error {display:grid;place-items:center;color:var(--ink)}
+.tl-feature--error button {color:inherit; text-decoration:underline; padding:.6rem}
 .moment-reader-word{display:inline-block;white-space:nowrap}
 .moment-reader-word > span{display:inline-block}
 .tl-nearby {position:absolute;bottom:28px;right:16px;z-index:5;max-width:min(240px,65vw);background:var(--page-bg);color:var(--text);border:1px solid currentColor;border-radius:8px;padding:.5rem .65rem;font-size:.875rem;}
@@ -794,6 +803,7 @@
 .tl-teaser {box-shadow:2px 3px #201927}
 .tl-zoom-btns{z-index:6}
 .tl-feature:has(.tl-teaser) .tl-hint{display:none}
+.tl-feature:has(.tl-teaser) .tl-node[aria-expanded=true] .tl-node-title {opacity:0;pointer-events:none}
 .tl-preview--compact .tl-preview__expanded-scroll {
   height:auto;
   max-height:calc(80dvh - var(--header-h,78px));

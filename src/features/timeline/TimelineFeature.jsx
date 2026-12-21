@@ -49,11 +49,12 @@ function fitPathView(vpW, vpH) {
 
 export function TimelineFeature({ initialSlug = null }) {
   const { pauseArt } = useOutletContext();
-  const { locale, mode } = useAppContext();
+  const { locale, mode, setMode } = useAppContext();
   const ui = resolveTimelineUIContent(locale);
   const navigate  = useNavigate();
   const { state: locationState } = useLocation();
-  const { items, loading, error } = useTimelineItems();
+  const { items, loading, error, linkedMode } = useTimelineItems(initialSlug);
+  const openedSlug = useRef(null);
 
   const worldX     = useMotionValue(0);
   const worldY     = useMotionValue(0);
@@ -109,12 +110,21 @@ export function TimelineFeature({ initialSlug = null }) {
   const focusNode = () => mapRef.current?.querySelector('.tl-node[aria-expanded=true]')?.focus({preventScroll:true});
   useLayoutEffect(() => {
     if (loading || error) return;
-    if (initialSlug && !expanded) navigate('/timeline', {replace:true});
+    // Follow a shared link even if the randomly chosen initial voice lacks this moment.
+    // An explicit voice switch inside the reader must still return to the map.
+    if (initialSlug && !expanded) {
+      if (linkedMode && linkedMode !== mode && openedSlug.current !== initialSlug) {
+        setMode(linkedMode);
+        return;
+      }
+      navigate('/timeline', {replace:true});
+    }
+    openedSlug.current = initialSlug;
     if (!initialSlug && returnFocus.current) {
       returnFocus.current.focus({preventScroll:true});
       returnFocus.current = null;
     }
-  }, [initialSlug, loading, error, expanded, navigate]);
+  }, [initialSlug, loading, error, expanded, navigate, linkedMode, mode, setMode]);
 
   // Subscribe to worldScale but only re-render when scale crosses a visibility threshold.
   // Prevents 60fps React re-renders during animated zoom.
@@ -204,8 +214,17 @@ export function TimelineFeature({ initialSlug = null }) {
     function closeOnOutsideClick(event) {
       if (!event.target.closest('.tl-teaser, .tl-node, .tl-nearby, .tl-zoom-btns, .cs-toggle')) setPreviewId(null);
     }
+    function onEscape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      focusNode();
+      setPreviewId(null);
+    }
     document.addEventListener('click', closeOnOutsideClick, true);
-    return () => document.removeEventListener('click', closeOnOutsideClick, true);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('click', closeOnOutsideClick, true);
+      document.removeEventListener('keydown', onEscape);
+    };
   }, [previewId, expanded]);
 
   const visibleItems = useMemo(() => spaceTimelinePoints(items.filter(item => {
@@ -254,7 +273,9 @@ export function TimelineFeature({ initialSlug = null }) {
   const previewItem = expandedItem ?? visibleItems.find(i => i.id === previewId);
 
   if (loading) return <div className="tl-feature tl-feature--loading" data-mode={mode} />;
-  if (error)   return <div className="tl-feature tl-feature--error"   data-mode={mode} />;
+  if (error)   return <div className="tl-feature tl-feature--error" data-mode={mode}>
+    <p role="alert">לא הצלחנו לטעון את ציר הזמן. <button onClick={() => window.location.reload()}>לנסות שוב</button></p>
+  </div>;
 
   return (
     <div ref={mapRef} className="tl-feature" data-mode={mode}>
@@ -280,7 +301,7 @@ export function TimelineFeature({ initialSlug = null }) {
 
       {previewItem && !expanded && (
         <TimelineTeaser key={previewItem.id} item={previewItem} items={visibleItems} worldX={worldX} worldY={worldY}
-          worldScale={worldScale} onExpand={handleExpand} onClose={handleClose} />
+          worldScale={worldScale} onExpand={handleExpand} />
       )}
         {previewItem && expanded && (
           <TimelinePreview

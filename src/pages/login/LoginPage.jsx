@@ -33,10 +33,12 @@ export function LoginPage() {
 
   function handleClose() {
     setOpen(false);
-    navigate(-1);
+    try { localStorage.removeItem(RETURN_TO_KEY); } catch { /* storage disabled */ }
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate('/', { replace: true });
   }
 
   return (
-    <AuthModal isOpen={open} onClose={handleClose} copy={authCopy} redirectTo={window.location.origin + from} />
+    <AuthModal isOpen={open} onClose={handleClose} onSuccess={() => navigate(from, { replace: true })} copy={authCopy} redirectTo={window.location.origin + from} />
   );
 }

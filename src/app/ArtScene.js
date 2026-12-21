@@ -2,7 +2,7 @@
 // Only the narrator, artwork and SVG map camera have special choreography.
 const CONTROL='button,a[href],input,select,textarea,[role="button"],[role="switch"]';
 const SKIP='[data-art-ignore],[hidden],[inert],[aria-hidden="true"],.art-copy-fragments,.art-foreground-letter,.cs-block';
-const MEDIA='img,video,iframe,canvas,svg,object';
+const MEDIA='img,video,iframe,canvas,svg,object,[data-art-unit]';
 
 export function isControl(el){return el.matches(CONTROL);}
 function directText(el){return Array.from(el.childNodes).some(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());}
@@ -36,9 +36,14 @@ export function sceneLabels(root,bounds){
 export function sceneLayout(root,scroll){
   if(!scroll)return {play:()=>[]};
   const bounds=scroll.getBoundingClientRect();
-  const elements=new Set([...sceneLabels(scroll,bounds),...Array.from(scroll.querySelectorAll(MEDIA)).filter(el=>!el.closest('.tl-feature')&&sceneVisible(el,bounds))]);
+  // Include the next heading and media just outside the viewport. Otherwise a
+  // shorter paragraph can pull them through a photo that's still settling.
+  const near={top:bounds.top-320,bottom:bounds.bottom+320,left:bounds.left,right:bounds.right};
+  const elements=new Set([...sceneLabels(scroll,near),...Array.from(scroll.querySelectorAll(MEDIA)).filter(el=>!el.closest('.tl-feature')&&sceneVisible(el,near))]);
   const snapshots=new Map();
-  for(const el of elements){
+  // Carry a carousel or film together with its frame, caption and controls.
+  for(const element of elements){
+    const el=element.closest('[data-art-unit]') ?? element;
     if(!el.closest('.tl-feature,.tl-preview,[data-voice-copy],[data-stay-readable]'))snapshots.set(el,el.getBoundingClientRect());
   }
   // A paragraph index is not a reading position in another narrator's essay.
@@ -62,6 +67,8 @@ export function sceneLayout(root,scroll){
       if(!anchor||scroll.scrollTop<30||!anchor[0].isConnected)return;
       const delta=anchor[0].getBoundingClientRect().top-anchor[1].top;
       if(Math.abs(delta)>1&&Math.abs(delta)<bounds.height)scroll.scrollTop+=delta;
+      scroll.dataset.paperOffset=String(paper-scroll.scrollTop);
+      root.style.setProperty('--art-scroll',-paper+'px');
     },
     play(excluded){
       const animations=[];

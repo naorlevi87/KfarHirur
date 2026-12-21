@@ -12,7 +12,7 @@ import { resolveTimelineItem } from './resolveTimelineItem.js';
 let cachedRaw = null;
 let cacheError = null;
 
-export function useTimelineItems() {
+export function useTimelineItems(slug) {
   const { mode } = useAppContext();
   const [rawItems, setRawItems] = useState(() => cachedRaw ?? []);
   const [loading,  setLoading]  = useState(cachedRaw === null);
@@ -43,9 +43,15 @@ export function useTimelineItems() {
   const items = useMemo(() => rawItems
     .map(raw => {
       const geometry = evaluateAtDate(raw.date);
-      return resolveTimelineItem(raw, mode, geometry);
+      const item = resolveTimelineItem(raw, mode, geometry);
+      if (!item) return null;
+      // Only pair published faces that pass the same item and block visibility rules.
+      const alternate = resolveTimelineItem(raw, mode === 'shay' ? 'naor' : 'shay', geometry);
+      return { ...item, alternate };
     })
     .filter(Boolean), [rawItems, mode]); // resolveTimelineItem returns null for visibility-filtered items
 
-  return { items, loading, error };
+  const visibility = slug && rawItems.find(item => item.slug === slug)?.visibility;
+  const linkedMode = visibility === 'naor_only' ? 'naor' : visibility === 'shay_only' ? 'shay' : null;
+  return { items, loading, error, linkedMode };
 }

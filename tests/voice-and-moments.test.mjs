@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolveTimelineItem } from '../src/data/timeline/resolveTimelineItem.js';
 import { readingProgress, paperScroll } from '../src/app/ArtScene.js';
 import { layoutTimelineLabels } from '../src/features/timeline/timelineUtils.js';
 import { ITEM_GRADE_CONFIG } from '../src/features/timeline/timelineData.js';
@@ -55,4 +56,35 @@ test('public copy determines the quote and sign transcript, and other moments ar
   assert.equal(moment.blocks.at(-1).transcript, sign.text);
   assert.equal(publishedMoment([story]).blocks[0], story);
   assert.deepEqual(publishedMoment([photo('other'), sign]).blocks, [photo('other'), sign]);
+});
+
+test('empty media slots do not make a short moment a full-page gallery', () => {
+  const item = {
+    date: '2020-06-01',
+    timeline_item_blocks: [
+      {block_type: 'text', content: {naor: {text: 'פתיחה'}, shay: {text: 'סיפור'}}},
+      {block_type: 'image', content: {naor: {}, shay: {url: '/photo.jpg'}}},
+      {block_type: 'facebook', content: {naor: {url: ' '}}},
+      {block_type: 'text', content: {naor: {text: '.'}}},
+    ],
+  };
+  const naor = resolveTimelineItem(item, 'naor');
+  const shay = resolveTimelineItem(item, 'shay');
+  assert.deepEqual(naor.blocks, [{type: 'text', text: 'פתיחה'}]);
+  assert.deepEqual(shay.blocks.map(b => b.type), ['text', 'image']);
+  assert.equal(shay.content.text, 'סיפור');
+  assert.equal(publishedMoment(shay.blocks).cover.url, '/photo.jpg');
+});
+
+test('switching voices never supplies a hidden moment or a hidden block as the other face', () => {
+  const item = {
+    date: '2020-06-01',
+    visibility: 'naor_only',
+    timeline_item_blocks: [
+      {block_type: 'text', visibility: 'naor_only', content: {naor: {text: 'פרק'}}},
+    ],
+  };
+  assert.equal(resolveTimelineItem(item, 'shay'), null);
+  assert.equal(resolveTimelineItem(item, 'naor').content.text, 'פרק');
+  assert.deepEqual(resolveTimelineItem({...item, visibility: 'both'}, 'shay').blocks, []);
 });

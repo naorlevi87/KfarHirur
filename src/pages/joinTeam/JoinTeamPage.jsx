@@ -21,7 +21,7 @@ function renderLines(text) {
 function renderBody(body) {
   const paragraphs = (body || '').split('\n\n').filter(Boolean);
   return paragraphs.map((p, i) => (
-    <p key={i} className="jt-body">{renderLines(p)}</p>
+    <p key={i} className="jt-body" data-voice-copy>{renderLines(p)}</p>
   ));
 }
 

@@ -7,7 +7,7 @@ const LAST_UPDATED = '21 באפריל 2026';
 
 export function TermsPage() {
   return (
-    <div className="terms-page">
+    <main className="terms-page">
       <div className="terms-content">
         <h1 className="terms-title">תנאי שימוש</h1>
         <p className="terms-updated">עודכן לאחרונה: {LAST_UPDATED}</p>
@@ -164,6 +164,6 @@ export function TermsPage() {
           </p>
         </section>
       </div>
-    </div>
+    </main>
   );
 }

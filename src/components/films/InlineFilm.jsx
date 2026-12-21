@@ -41,7 +41,7 @@ export function InlineFilm({ videoId, poster, title }) {
   return <div className="film" onKeyDown={e => {
     if (playing && e.key === 'Escape') navigate(-1);
   }}>
-    <div className="film-stage">
+    <div className="film-stage" data-art-unit>
       {playing ? <iframe
         title={title}
         src={`https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&hl=he&cc_load_policy=1&cc_lang_pref=he&rel=0&autoplay=1`}

@@ -5,8 +5,8 @@
 // navigation, including the browser / phone hardware back (a POP that a manual guard can't see).
 // The whole existing route tree is kept verbatim under a single catch-all data route.
 
-import { useState } from 'react';
-import { createBrowserRouter, RouterProvider, Route, Routes } from 'react-router-dom';
+import { useLayoutEffect, useState } from 'react';
+import { createBrowserRouter, Navigate, RouterProvider, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProviders } from './AppProviders.jsx';
 import { MainLayout } from './MainLayout.jsx';
 import { ProtectedRoute } from './ProtectedRoute.jsx';
@@ -31,6 +31,14 @@ import { TipCalcPage } from '../pages/tipCalc/TipCalcPage.jsx';
 
 // The full route tree (unchanged), rendered as the data router's single catch-all element.
 function AppRoutes() {
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    const title = {
+      '/privacy': 'מדיניות פרטיות', '/terms': 'תנאי שימוש',
+      '/login': 'כניסה', '/tipCalc': 'מחשבון טיפ בדיעבד',
+    }[pathname.replace(/\/$/, '')];
+    if (title) document.title = title + ' · כפר הירעור';
+  }, [pathname]);
   return (
     <>
       <PostAuthRedirect />
@@ -80,6 +88,7 @@ function AppRoutes() {
             <Route path="admin/content/:pageKey" element={<AdminContentEditorPage />} />
           </Route>
         </Route>
+        <Route path="*" element={<Navigate replace to="/" />} />
       </Routes>
     </>
   );

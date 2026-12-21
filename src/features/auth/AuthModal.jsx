@@ -9,19 +9,33 @@ import './AuthModal.css';
 
 // `redirectTo` is where the OAuth round-trip returns. Defaults to the site root; callers like the
 // invite-join screen pass their own URL so the user lands back where they started, not on home.
-export function AuthModal({ isOpen, onClose, copy, redirectTo = window.location.origin }) {
+export function AuthModal({ isOpen, onClose, onSuccess = onClose, copy, redirectTo = window.location.origin }) {
   const panelRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    function handleKey(e) { if (e.key === 'Escape') onClose(); }
+    function handleKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      if (e.key !== 'Tab') return;
+      const controls = panelRef.current.querySelectorAll('button:enabled, input:enabled, a[href]');
+      const first = controls[0], last = controls[controls.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
+    const previous = document.activeElement;
     panelRef.current?.querySelector('button,input,[tabindex]')?.focus();
+    return () => previous?.focus({preventScroll:true});
   }, [isOpen]);
 
   async function loginWithGoogle() {
@@ -41,7 +55,7 @@ export function AuthModal({ isOpen, onClose, copy, redirectTo = window.location.
   if (!isOpen) return null;
 
   return (
-    <div className="auth-modal-root" role="dialog" aria-modal="true" aria-label={getText(copy, 'modalTitle')}>
+    <div className="auth-modal-root" dir="rtl" role="dialog" aria-modal="true" aria-label={getText(copy, 'modalTitle')}>
       <div className="auth-modal-backdrop" onClick={onClose} aria-hidden="true" />
       <div className="auth-modal-panel" ref={panelRef}>
         <button className="auth-modal-close" type="button" onClick={onClose} aria-label={getText(copy, 'closeModal')}>
@@ -65,7 +79,7 @@ export function AuthModal({ isOpen, onClose, copy, redirectTo = window.location.
           <span>{getText(copy, 'orDivider')}</span>
         </div>
 
-        <EmailAuthForm copy={copy} onSuccess={onClose} />
+        <EmailAuthForm copy={copy} onSuccess={onSuccess} />
       </div>
     </div>
   );
@@ -84,7 +98,7 @@ function GoogleIcon() {
 
 function FacebookIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="#1877F2" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.513c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z"/>
     </svg>
   );

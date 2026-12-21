@@ -109,11 +109,13 @@ export function runMomentWave(root,from,commit) {
       const x=(b.left+b.width/2)/w;
       const y=(b.top+b.height/2)/h;
       const title=titles.get(el.closest('h1,h2'));
-      const tilt=.28*Math.sin((glyphs.length+1)*2.36);
+      const side=el.closest('[data-voice-side]')?.dataset.voiceSide;
+      // Paired glyphs use position, not character index, to share the same edge.
+      const tilt=.28*Math.sin(side ? x*32+y*17 : (glyphs.length+1)*2.36);
       const d=title
         ? title.start+title.span*(x*w-title.box.left)/title.box.width
-        : clamp(distance(x*w,y*h)+.082*(x-.5)*y+.009*Math.sin(x*34+y*14))-tilt*.106;
-      glyphs.push({el,d,title,tilt,last:null});
+        : clamp(distance(x*w,y*h)+.082*(x-.5)*y+.009*Math.sin(x*34+y*14))-(side ? 0 : tilt*.106);
+      glyphs.push({el,d,title,tilt,side,last:null});
     }
   }
   function render(){
@@ -136,6 +138,11 @@ export function runMomentWave(root,from,commit) {
       const t=g.title ? .68*open+.32*smooth((open-.42)/.16) : .57*open+.43*smooth((open-.42)/.16);
       if(t===g.last)continue;
       g.last=t;
+      if(g.side){
+        const visible=(t<.5 ? 'naor' : 'shay')===g.side;
+        set(g.el,'visibility',visible?'visible':'hidden');
+        if(!visible)continue;
+      }
       const angle=(t<.5?t:t-1)*180;
       const lift=Math.sin(Math.PI*linear)**2;
       set(g.el,'transform',t===0||t===1?'none':'perspective(110px) translateY('+(-(3.3+g.tilt*4)*lift)+'px) scale('+(1+.17*lift)+') rotate3d('+g.tilt+',1,0,'+angle+'deg)');

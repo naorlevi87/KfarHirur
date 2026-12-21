@@ -50,11 +50,17 @@ export function KenZeOvedPage() {
   const { data, loading, alternate } = useKenZeOvedPageData();
   const [copied, setCopied] = useState(false);
 
-  const handleCopyLink = useCallback(() => {
-    navigator.clipboard.writeText(window.location.href).then(() => {
+  const [manualLink, setManualLink] = useState('');
+  const handleCopyLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setManualLink('');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    });
+    } catch {
+      setCopied(false);
+      setManualLink(window.location.href);
+    }
   }, []);
 
   if (loading) return null;
@@ -246,6 +252,10 @@ export function KenZeOvedPage() {
               </button>
 
             </div>
+            {manualLink && <label className="kig-manualLink">
+              העתקה ידנית של הקישור
+              <input dir="ltr" readOnly value={manualLink} onFocus={e => e.target.select()} />
+            </label>}
           </div>
         </motion.section>
 

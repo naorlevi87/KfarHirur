@@ -7,7 +7,7 @@ const LAST_UPDATED = '21 בדצמבר 2026';
 
 export function PrivacyPage() {
   return (
-    <div className="privacy-page">
+    <main className="privacy-page">
       <div className="privacy-content">
         <h1 className="privacy-title">מדיניות פרטיות</h1>
         <p className="privacy-updated">עודכן לאחרונה: {LAST_UPDATED}</p>
@@ -159,6 +159,6 @@ export function PrivacyPage() {
           </p>
         </section>
       </div>
-    </div>
+    </main>
   );
 }

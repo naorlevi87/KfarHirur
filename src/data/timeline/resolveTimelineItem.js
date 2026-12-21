@@ -65,11 +65,13 @@ export function resolveTimelineItem(rawItem, mode, geometry) {
       return true;
     })
     .map(block => resolveBlock(block, mode))
-    .filter(Boolean);
+    .filter(block => block?.type === 'text' ? block.text.trim() : block?.url?.trim());
 
+  // A placeholder full stop in its own editor block isn't a paragraph.
+  const visibleBlocks = blocks.filter(b => blocks.length === 1 || b.type !== 'text' || b.text.trim() !== '.');
   // content shape maintains backward compat with existing timeline components.
   // First text block provides content.text; title + label come from item fields.
-  const firstText = blocks.find(b => b.type === 'text');
+  const firstText = visibleBlocks.find(b => b.type === 'text');
   const content = {
     tag:      formatShortDate(rawItem.date),
     fullDate: formatHebrewDate(rawItem.date),
@@ -96,6 +98,6 @@ export function resolveTimelineItem(rawItem, mode, geometry) {
     ty: geometry?.ty ?? null,
     // resolved content
     content,
-    blocks,
+    blocks: visibleBlocks,
   };
 }

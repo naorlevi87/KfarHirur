@@ -42,10 +42,10 @@ export function TimelinePreview({ item, onClose, origin, ui }) {
             <time dateTime={item.date}><span className="long-date">{item.content.fullDate}</span>
               <span className="short-date">{item.date.split('-').reverse().join('.')}</span></time>
           </div>
-          <h1 className="tl-preview__expanded-title"><VoiceWave text={item.content.title} inline/></h1>
+          <h1 className="tl-preview__expanded-title"><VoiceWave text={item.content.title} alternate={item.alternate?.content.title} inline/></h1>
 
           <div className="tl-preview__expanded-blocks">
-            <PublishedBlocks key={mode} blocks={item.blocks} />
+            <PublishedBlocks key={mode} blocks={item.blocks} alternate={item.alternate?.blocks} />
           </div>
 
         </div>
@@ -54,7 +54,8 @@ export function TimelinePreview({ item, onClose, origin, ui }) {
   </>;
 }
 
-function PublishedBlocks({ blocks }) {
+function PublishedBlocks({ blocks, alternate }) {
+  const other = alternate ? publishedMoment(alternate).blocks : [];
   const { blocks:contents } = publishedMoment(blocks);
   const allPhotos = contents.filter(b => b.type === 'image' && b.url);
   const [openPhoto, setOpenPhoto] = useState(null);
@@ -78,7 +79,7 @@ function PublishedBlocks({ blocks }) {
             <img src={block.url} alt={block.caption || ''} loading="lazy" />
           </button>
         </figure>
-      : <Block block={block} key={i} />)}
+      : <Block block={block} alternate={other[i]?.type === block.type ? other[i].text : null} key={i} />)}
     {selected && <dialog className="dana-photo-viewer" ref={dialog} dir="rtl" onClose={() => setOpenPhoto(null)}
       aria-label={selected.caption || 'תמונה מוגדלת'} onClick={e => {
         const r=e.currentTarget.getBoundingClientRect();
@@ -97,12 +98,12 @@ function PublishedBlocks({ blocks }) {
   </div></div>;
 }
 
-function Block({ block }) {
+function Block({ block, alternate }) {
   switch (block.type) {
     case 'quote':
-      return <blockquote><VoiceWave text={block.text}/></blockquote>;
+      return <blockquote><VoiceWave text={block.text} alternate={alternate}/></blockquote>;
     case 'text':
-      return <p className="dana-paragraph"><VoiceWave text={block.text} /></p>;
+      return <p className="dana-paragraph"><VoiceWave text={block.text} alternate={alternate} /></p>;
     case 'video':
       return (
         <div className="tl-block-video">
@@ -162,7 +163,7 @@ function FacebookEmbed({ url }) {
 
   useEffect(() => {
     function renderEmbed() {
-      if (window.FB) window.FB.XFBML.parse(containerRef.current);
+      if (containerRef.current && window.FB?.XFBML) window.FB.XFBML.parse(containerRef.current);
     }
     if (!document.getElementById('facebook-jssdk')) {
       window.fbAsyncInit = () => { renderEmbed(); };
@@ -180,7 +181,8 @@ function FacebookEmbed({ url }) {
   return (
     <div className="tl-block-embed tl-block-embed--facebook" ref={containerRef}>
       <div id="fb-root" />
-      <div className="fb-post" data-href={url} data-width="500" data-show-text="true" />
+      <div className="fb-post" data-href={url} data-show-text="true" />
+      <a className="tl-facebook-link" href={url} target="_blank" rel="noreferrer">לקריאת הפוסט בפייסבוק ↗</a>
     </div>
   );
 }

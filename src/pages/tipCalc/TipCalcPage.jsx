@@ -45,7 +45,7 @@ export function TipCalcPage() {
   const result = hasResult ? splitBillAndTip(total, percent) : null;
 
   return (
-    <div className="tip-calc-page">
+    <main className="tip-calc-page">
       <div className="tip-calc-brand">
         <img src={logoCircle} alt="" className="tip-calc-logo" />
         <span className="tip-calc-brand-name">ג'וז ולוז</span>
@@ -103,6 +103,6 @@ export function TipCalcPage() {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

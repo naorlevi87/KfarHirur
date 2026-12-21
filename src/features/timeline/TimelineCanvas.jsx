@@ -55,15 +55,19 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, inactive,
   // ── Touch: single-finger pan + two-finger pinch ────────────────────────────
   // touchmove registered non-passive to allow preventDefault on pinch.
   const handleTouchStart = useCallback((e) => {
+    worldX.stop();
+    worldY.stop();
+    worldScale.stop();
+    const bounds = containerRef.current.getBoundingClientRect();
     if (e.touches.length === 2) {
       touchPan.current = null;
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const originX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-      const originY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - containerRef.current.getBoundingClientRect().top;
+      const originX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - bounds.left;
+      const originY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - bounds.top;
       // Snapshot the full state at pinch start — all frame calculations are relative to this.
       pinchRef.current = {
-        dist:    Math.sqrt(dx * dx + dy * dy),
+        dist:    Math.max(1, Math.hypot(dx, dy)),
         scale:   worldScale.get(),
         wx:      worldX.get(),
         wy:      worldY.get(),
@@ -90,8 +94,9 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, inactive,
       const newScale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, initScale * (newDist / initDist)));
 
       // Current midpoint — fingers may have translated as well as scaled.
-      const newOriginX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-      const newOriginY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - containerRef.current.getBoundingClientRect().top;
+      const bounds = containerRef.current.getBoundingClientRect();
+      const newOriginX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - bounds.left;
+      const newOriginY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - bounds.top;
 
       // World point that was under the initial pinch center — stays fixed.
       const worldPtX = (initOriginX - initWx) / initScale;
@@ -123,9 +128,11 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, inactive,
   }, [worldX, worldY, worldScale]);
 
   const handleTouchEnd = useCallback((e) => {
-    if (e.touches.length < 2) pinchRef.current = null;
-    if (e.touches.length === 0) touchPan.current = null;
-  }, []);
+    // Rebase onto the remaining finger instead of dropping the rest of the drag.
+    if (e.touches.length) return handleTouchStart(e);
+    pinchRef.current = null;
+    touchPan.current = null;
+  }, [handleTouchStart]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -134,7 +141,9 @@ export function TimelineCanvas({ worldX, worldY, worldScale, children, inactive,
     el.addEventListener('touchstart', handleTouchStart, { passive: true  });
     el.addEventListener('touchmove',  handleTouchMove,  { passive: false });
     el.addEventListener('touchend',   handleTouchEnd,   { passive: true  });
+    el.addEventListener('touchcancel', handleTouchEnd);
     return () => {
+      el.removeEventListener('touchcancel', handleTouchEnd);
       el.removeEventListener('wheel',      handleWheel);
       el.removeEventListener('touchstart', handleTouchStart);
       el.removeEventListener('touchmove',  handleTouchMove);

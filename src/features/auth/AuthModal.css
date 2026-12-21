@@ -1,7 +1,18 @@
 /* src/features/auth/AuthModal.css */
 /* Auth modal — consciousness-mode aware, mobile-first. */
 
+/* /login has no MainLayout. Keep the form legible both there and over the artwork. */
 .auth-modal-root {
+  --page-bg: #f5f5ff;
+  --surface-inset: #fff;
+  --surface-border: #777ba4;
+  --text-primary: #171a48;
+  --text-secondary: #343d7a;
+  --accent: #343d91;
+  --on-accent: #fff;
+  --focus-ring: #313de9;
+  --overlay-dark-md: rgb(24 19 60 / .56);
+  color: var(--text-primary);
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -16,6 +27,15 @@
   }
 }
 
+[data-consciousness-mode="shay"] .auth-modal-root {
+  --page-bg: #fff2e9;
+  --text-primary: #4d1805;
+  --text-secondary: #622408;
+  --accent: #a52e08;
+  --surface-border: #a66a50;
+  --focus-ring: #862600;
+}
+
 .auth-modal-backdrop {
   position: absolute;
   inset: 0;
@@ -26,6 +46,9 @@
   position: relative;
   width: 100%;
   max-width: 420px;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
   padding: 2rem 1.5rem 2.5rem;
   background: var(--page-bg);
@@ -42,6 +65,10 @@
     border-radius: 20px;
     animation: auth-fade-in 0.22s ease both;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-modal-panel { animation: none; }
 }
 
 @keyframes auth-slide-up {
@@ -119,9 +146,9 @@
 }
 
 .auth-provider-btn--facebook {
-  background: #1877F2;
+  background: #1066ce;
   color: #fff;
-  border-color: #1877F2;
+  border-color: #1066ce;
 }
 
 .auth-modal-divider {
@@ -159,7 +186,8 @@
   background: var(--surface-inset);
   color: var(--text-primary);
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 1rem;
+  direction: ltr;
   width: 100%;
   box-sizing: border-box;
 }
@@ -171,7 +199,7 @@
 
 .auth-field__error {
   font-size: 0.82rem;
-  color: #e05252;
+  color: #a52e08;
   margin: 0;
 }
 
