@@ -1,3 +1,29 @@
+# Kfar Hirur · כפר הירעור
+
+The public site lives in this repository. Vercel serves `main` at
+[www.kfarhirur.com](https://www.kfarhirur.com). The older ChatGPT Sites
+were experiments. They contain snapshots, sample events and unpublished copy.
+
+## Preview and release
+
+1. Start from current `origin/main`. Keep UI changes in the app under `src/`.
+   Public pages read published Supabase content. Use the same project and
+   public client configuration in Preview and Production. Never bundle privileged keys.
+2. Run `npm ci`, `npm run lint`, `node --test tests/*.test.mjs` and `npm run build`.
+   Test both voices on phone, tablet and desktop, including opening a teaser,
+   expanding a moment, switching voices while scrolled and viewing photos.
+3. Push the reviewed commit to `preview` for a Vercel Preview. Check the deployment
+   SHA, page content, and the production domain after release. Keep `preview`
+   fast-forward only. If main moves, integrate it and test the new commit again.
+4. Release the tested commit by fast-forwarding `main` to the same SHA. Verify
+   the public routes in a fresh signed-out browser. Confirm the fundraising
+   total and payment link without submitting payments.
+
+Published content changes are live in both environments. Keep the visibility
+filters on items and blocks. The links on the home and fundraising pages
+resolve the same published moment as the map, including its photos and sign.
+No edits to a mock site or copied content fixtures are needed.
+
 # React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

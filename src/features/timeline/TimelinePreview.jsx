@@ -1,11 +1,10 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { publishedMoment } from './publishedMoment.js';
+import { publishedMoment, DANA_SLUG } from './publishedMoment.js';
 import { VoiceWave } from './VoiceWave.jsx';
 import { ZoomablePhoto } from './ZoomablePhoto.jsx';
-import { useAppContext } from '../../app/appState/useAppContext.js';
 
 export function TimelinePreview({ item, onClose, origin, ui }) {
-  const { mode } = useAppContext();
+  const dana = item.slug === DANA_SLUG;
 
   const compact = item.blocks.every(b => b.type === 'text') && item.blocks.reduce((n, b) => n + b.text.length, 0) < 420;
   const dialog = useRef(null);
@@ -44,8 +43,9 @@ export function TimelinePreview({ item, onClose, origin, ui }) {
           </div>
           <h1 className="tl-preview__expanded-title"><VoiceWave text={item.content.title} alternate={item.alternate?.content.title} inline/></h1>
 
+          {dana && <div className="dana-subtitle">עתלית · חנוכת הבית</div>}
           <div className="tl-preview__expanded-blocks">
-            <PublishedBlocks key={mode} blocks={item.blocks} alternate={item.alternate?.blocks} />
+            <PublishedBlocks blocks={item.blocks} alternate={item.alternate?.blocks} />
           </div>
 
         </div>
@@ -72,14 +72,20 @@ function PublishedBlocks({ blocks, alternate }) {
   useLayoutEffect(() => {
     if (selected && !dialog.current.open) dialog.current.showModal();
   }, [selected]);
-  return <div className="dana-story"><div className="dana-copy">
-    {contents.map((block, i) => block.type === 'image'
-      ? block.url && <figure key={i} className="dana-photo dana-story-thumb">
+  const hasIntro = contents[0]?.type === 'text' && Boolean(contents[1]?.gallery);
+  const rendered = contents.map((block, i) => block.type === 'image'
+      ? block.url && <figure key={i} className={`dana-photo dana-story-thumb${block.transcript ? ' dana-sign-thumb' : block.gallery ? ' dana-hero' : ''}`}>
           <button type="button" onClick={() => open(block)} aria-label={block.caption || 'הגדלת צילום'}>
             <img src={block.url} alt={block.caption || ''} loading="lazy" />
           </button>
         </figure>
-      : <Block block={block} alternate={other[i]?.type === block.type ? other[i].text : null} key={i} />)}
+      : <Block block={block} alternate={other[i]?.type === block.type ? other[i].text : null} key={i} />);
+  return <div className="dana-story">
+    {hasIntro && <div className="dana-intro">
+      <div className="dana-intro-copy">{rendered[0]}</div>
+      {rendered[1]}
+    </div>}
+    <div className="dana-copy">{hasIntro ? rendered.slice(2) : rendered}</div>
     {selected && <dialog className="dana-photo-viewer" ref={dialog} dir="rtl" onClose={() => setOpenPhoto(null)}
       aria-label={selected.caption || 'תמונה מוגדלת'} onClick={e => {
         const r=e.currentTarget.getBoundingClientRect();
@@ -92,10 +98,11 @@ function PublishedBlocks({ blocks, alternate }) {
         {photos.map((photo,i) => <button key={i} type="button" aria-label={'צילום '+(i+1)} aria-pressed={index===i} onClick={() => setIndex(i)} />)}
       </div>}
       {selected.transcript && <div className="dana-viewer-transcript">
-        {selected.transcript.split('\n\n').map((part,i) => <p key={i}>{part}</p>)}
+        {selected.transcript.split('\n\n').map((part,i) => <p key={i}>{part.split('\n').map((line, j) =>
+          <span key={j}>{j > 0 && <br />}{line.endsWith('?') ? <strong>{line}</strong> : line}</span>)}</p>)}
       </div>}
     </dialog>}
-  </div></div>;
+  </div>;
 }
 
 function Block({ block, alternate }) {

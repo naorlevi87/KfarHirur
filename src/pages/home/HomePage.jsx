@@ -1,4 +1,6 @@
 // Public home, with the published CMS as the sole content source.
+import { DANA_SLUG } from '../../features/timeline/publishedMoment.js';
+import { MomentLink } from '../../features/timeline/MomentLink.jsx';
 import { Link } from 'react-router-dom';
 import { useHomePageData } from './resolveHomePageData.js';
 import { HomeCarousel } from './HomeCarousel.jsx';
@@ -42,9 +44,11 @@ export function HomePage() {
         <div className="hp-block">
           <h2 className="hp-heading">{origin.heading}</h2>
           <p className="hp-body" data-voice-copy>{origin.body}</p>
+          {timeline.teaser && <p className="hp-body" data-voice-copy>{timeline.teaser}</p>}
           <Link to="/timeline" className="hp-cta"><span className="art-button-label" data-voice-copy>{timeline.label}</span></Link>
         </div>
         <div className="hp-origin-media"><HomeCarousel images={[...(Array.isArray(images.atlit) ? images.atlit : []), ...(Array.isArray(images.zola) ? images.zola : [])]} altPrefix="הסיפור שלנו" /></div>
+        <MomentLink slug={DANA_SLUG} />
       </section>
 
       <section className="hp-section hp-join">

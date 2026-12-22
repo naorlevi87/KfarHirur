@@ -1,6 +1,9 @@
+export const DANA_SLUG = 'moment-3243c52f-0623-4a85-b5b5-3fb30f927ba3';
+
 // Move the approved photo set off the temporary preview host. All copy and
 // visibility still come from the published blocks for the selected narrator.
 const lab = 'https://kfar-hirur-memory-lab.naorlevi87.chatgpt.site/memory-media/';
+const site = 'https://www.kfarhirur.com/memory-media/';
 const stairs = '/memory-media/GOPR1027.webp';
 const corner = '/memory-media/GOPR1032.webp';
 const sign = '/memory-media/GOPR1033-detail.webp';
@@ -8,8 +11,10 @@ const localPhotos = [stairs, corner, sign, '/memory-media/GOPR0177.webp'];
 
 export function publishedMoment(source) {
   const blocks = source.map((block) => {
-    if (block.type !== 'image' || !block.url?.startsWith(lab)) return block;
-    const url = '/memory-media/' + block.url.slice(lab.length);
+    if (block.type !== 'image') return block;
+    const prefix = [site, lab].find(base => block.url?.startsWith(base));
+    if (!prefix) return block;
+    const url = '/memory-media/' + block.url.slice(prefix.length);
     return localPhotos.includes(url) ? { ...block, url } : block;
   });
   const photos = blocks.filter((b) => b.type === 'image' && b.url);

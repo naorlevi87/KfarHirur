@@ -99,3 +99,26 @@ test('label placement leaves zoom controls clear after panning', () => {
   assert.ok(slot.visible);
   assert.equal(slot.side, 1);
 });
+
+test('one published story supports two palettes without duplicate copy or a preview media host', () => {
+  const block = (block_type, fields, visibility = 'both') =>
+    ({block_type, visibility, content: {naor: fields}});
+  const photo = name => block('image', {url: 'https://www.kfarhirur.com/memory-media/' + name + '.webp'});
+  const raw = {
+    visibility: 'both', naor_title: 'קופת הדאנה', date: '2014-11-29',
+    timeline_item_blocks: [
+      block('text', {text: 'פתיחה\n\n״שורה מהשלט״'}),
+      photo('GOPR1027'), photo('GOPR1032'), photo('GOPR1033-detail'),
+      block('text', {text: 'השלט ליד הקופה\n\nמה?'}),
+    ],
+  };
+  const shay = resolveTimelineItem(raw, 'shay');
+  assert.deepEqual(shay, resolveTimelineItem(raw, 'naor'));
+  const story = publishedMoment(shay.blocks);
+  assert.equal(story.blocks[1].gallery.length, 2);
+  assert.equal(story.cover.url, '/memory-media/GOPR1032.webp');
+  assert.ok(story.blocks.at(-1).transcript);
+  assert.equal(resolveTimelineItem({...raw, visibility:'naor_only'}, 'shay'), null);
+  raw.timeline_item_blocks[1].visibility = 'naor_only';
+  assert.equal(resolveTimelineItem(raw, 'shay').blocks.length, 4);
+});
