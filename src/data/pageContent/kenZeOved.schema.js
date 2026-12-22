@@ -32,6 +32,7 @@ export const kenZeOvedSchema = {
       key: 'longText',
       label: 'טקסט ארוך',
       fields: [
+        { path: 'longText.heading', label: 'כותרת', type: 'input', mode: 'shared' },
         { path: 'longText.body', label: 'טקסט', type: 'textarea', mode: 'both' },
       ],
     },

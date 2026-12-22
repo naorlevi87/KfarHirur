@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import naor from '../assets/art/paper-n4.webp';
 import shay from '../assets/art/paper-s10.webp';
 import { createChoreography, shuffled } from './ArtChoreography.js';
+import { paperInk } from './PaperInk.js';
 import { paperScroll, sceneText, sceneLabels, sceneLayout, isControl } from './ArtScene.js';
 
 const PALETTES = {
@@ -100,7 +101,7 @@ function releaseWords(root,incoming,plan,count=plan.count,slotOffset=0) {
   const elements=sceneText(scope,bounds);
   const groups=elements.filter(el=>!el.closest('h1,h2,h3,a,button,[data-stay-readable]')&&el.animate&&visibleBounds(el,bounds)&&el.textContent.trim()).map(el=>({
     el,style:getComputedStyle(el),pieces:collectWords(el,bounds).filter(w=>textIsVisible(el,w.r)),
-  })).filter(g=>g.pieces.length && (g.el.closest('[data-voice-reading]')
+  })).filter(g=>g.pieces.length && (g.el.closest('[data-voice-reading],[data-paper-copy]')
     ? Boolean(CSS.highlights && window.Highlight)
     : g.pieces.length<=60 && g.pieces.length===Array.from(g.el.textContent.matchAll(/\S+/gu)).length));
   // Every visible candidate is eligible. Pick different elements first, then
@@ -130,7 +131,7 @@ function releaseWords(root,incoming,plan,count=plan.count,slotOffset=0) {
   selected.forEach((c,i)=>{c.slot=slotOffset+i;});
   for(const group of usedGroups){
     const {el,style,pieces}=group;
-    const reading=el.closest('[data-voice-reading]');
+    const reading=el.closest('[data-voice-reading],[data-paper-copy]');
     const chosen=selected.filter(c=>c.group===group).sort((a,b)=>b.index-a.index);
     for(const {word,index,glyphs,slot} of chosen){
       const options=glyphs.filter(g=>/\p{L}/u.test(g.segment));
@@ -355,7 +356,7 @@ function animateCopy(root, incoming, exclude, plan) {
   const elements=[...new Set([narrator,...sceneLabels(root,bounds)])].filter(Boolean);
   return elements.map((el, i) => {
     if(exclude?.has(el)&&!isControl(el))return;
-    if(el.closest('[data-voice-reading]'))return;
+    if(el.closest('[data-voice-reading],[data-paper-copy]'))return;
     if(el.matches('[data-voice-copy]')){
       // Never crossfade two different sentences in the same space. Finish
       // folding the old lines before React changes their content.
@@ -365,7 +366,7 @@ function animateCopy(root, incoming, exclude, plan) {
       const flat={opacity:1,transform:'translateY(0) rotateX(0deg)'};
       const edge={opacity:0,transform:incoming?'translateY(6px) rotateX(-40deg)':'translateY(-6px) rotateX(40deg)'};
       return el.animate(incoming?[edge,flat]:[flat,edge],{
-        duration:button?190:420,delay:incoming?delay:(button?1090:720+delay),
+        duration:button?420:480,delay:incoming?delay:(button?800:640+delay),
         easing:'ease-in-out',fill:'both',
       });
     }
@@ -396,17 +397,21 @@ function animateCopy(root, incoming, exclude, plan) {
 // Keep copy legible as the local paper changes, independently of the React mode.
 function localInk(root,from) {
   const saved=new Map();
+  const paperText=paperInk(root,from);
   const reading=root.querySelector('[data-voice-reading]');
   const extras='[data-reading-out] p,[data-stay-readable],.site-identity-subtitle,.site-hamburger,.cs-sublabel,.cs-toggle,.cs-art-name,.site-identity-wordmark,svg text,.art-foreground-letter,.art-copy-fragment';
   let elements=[];
   let last=-100,refresh=-Infinity;
   return {
+    reset(){paperText?.reset(); refresh=-Infinity; last=-100;},
     update(now,values,mw,mh,threshold,edge) {
-      if(now-last<32)return;last=now;
       const bounds=root.getBoundingClientRect();
+      paperText?.update(bounds,values,mw,mh,threshold,edge);
+      if(now-last<32)return;last=now;
       if(!elements.length||now-refresh>180){elements=[...new Set([...sceneLabels(root,bounds),...root.querySelectorAll(extras)])];refresh=now;}
       for(const el of elements){
         if(!el.isConnected)continue;
+        if(paperText && el.closest('main :is(h1,h2,h3,[data-paper-copy],[data-stay-readable])'))continue;
         if(el.closest('.tl-preview,.kig-share-card,[data-stay-readable] bdi'))continue;
         const r=el.getBoundingClientRect();
         if(!r.width||!r.height||r.bottom<bounds.top||r.top>bounds.bottom)continue;
@@ -414,8 +419,7 @@ function localInk(root,from) {
         const y=Math.max(0,Math.min(mh-1,Math.floor((r.top+r.height/2-bounds.top)/bounds.height*mh)));
         const a=smooth((threshold-values[y*mw+x]+edge)/(2*edge));
         const light=from==='naor'?1-a:a;
-        const mix=reading ? smooth((light-.42)/.16)
-          : el.matches('h1,h2,h3,.hp-cta,.art-button-label') ? smooth((light-.38)/.24) : light;
+        const mix=light;
         const blend=(a,b)=>a.map((v,i)=>Math.round(v+(b[i]-v)*mix)).join(',');
         const ink='rgb('+blend([255,255,255],[23,26,72])+')';
         // The opposite halo keeps the moving ink readable during its brief
@@ -441,7 +445,7 @@ function localInk(root,from) {
         }
       }
     },
-    clean(){for(const [el,props] of saved)for(const [key,[value,priority]] of props){if(value)el.style.setProperty(key,value,priority);else el.style.removeProperty(key);}saved.clear();}
+    clean(){paperText?.clean();for(const [el,props] of saved)for(const [key,[value,priority]] of props){if(value)el.style.setProperty(key,value,priority);else el.style.removeProperty(key);}saved.clear();}
   };
 }
 
@@ -516,7 +520,7 @@ function touchSpark(root,to,touch) {
   let done=false,frame;
   const clean=()=>{if(done)return;done=true;cancelAnimationFrame(frame);layer.remove();};
   function tick(now){
-    const p=Math.min(1,(now-start)/850);
+    const p=Math.max(0,Math.min(1,(now-start)/850));
     const r=12+(maxRadius+100)*p;
     const band=27+38*p;
     const inner=Math.max(0,r-band),outer=r+band;
@@ -589,7 +593,7 @@ export function changeConsciousness({root, canvas, scrollElement, from, to, comm
   root.dispatchEvent(new CustomEvent('art-transition-start',{detail:{from,to,duration}}));
   canvas.hidden=false;
   function tick(now) {
-    const p=Math.min(1,(now-start)/duration);
+    const p=Math.max(0,Math.min(1,(now-start)/duration));
     // Logical pixels, capped to the viewport; no full-size texture copies or WebGL setup.
     const width=root.clientWidth,height=root.clientHeight;
     if(width!==w||height!==h){
@@ -614,6 +618,7 @@ export function changeConsciousness({root, canvas, scrollElement, from, to, comm
       const layout=sceneLayout(root,scrollElement);
       const turn=turnReadingPage(root,scrollElement);
       flushSync(commit);
+      ink.reset();
       layout.preserveScroll?.();
       finishReading=turn?.();
       lastScroll=scrollElement?.scrollTop||0;

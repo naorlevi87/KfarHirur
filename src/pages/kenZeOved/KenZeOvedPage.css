@@ -257,3 +257,9 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+
+.kig-heading { text-wrap: balance; }
+.kig-longText .kig-heading { margin-bottom: 0; font-size: clamp(1.5rem, 6vw, 2.125rem); }
+.kig-shareHeading { display:grid; align-items:center; }
+.kig-shareHeading > span { grid-area:1 / 1; }
+.kig-shareHeading > [aria-hidden] { visibility:hidden; }

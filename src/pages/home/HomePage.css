@@ -46,3 +46,8 @@
   .hp .hp-body {max-width:40ch}
 }
 .fv-video {mask:url('../../assets/art/photo-mask.png') center / 100% 100% no-repeat;}
+
+/* Reserve the last section's taller voice so the bottom scroll limit stays put. */
+.hp-join-copy { display: grid; align-items: center; }
+.hp-join-copy > p { grid-area: 1 / 1; }
+.hp-join-copy > [aria-hidden] { visibility: hidden; }

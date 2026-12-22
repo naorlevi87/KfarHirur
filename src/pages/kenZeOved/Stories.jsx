@@ -19,7 +19,7 @@ export function Stories({ video }) {
     ) : video?.url ? <VideoEmbed value={video} /> : null}
     <section className="short-stories" aria-labelledby="stories-title">
       <h2 id="stories-title">שלושה רגעים מהדרך</h2>
-      <p className="story-platform"><IconInstagram /> לצפייה באינסטגרם</p>
+      <p className="story-platform" data-paper-copy><IconInstagram /> לצפייה באינסטגרם</p>
       <ul className="story-posters">
         {chapters.map(([id, title]) => <li key={id}>
           <a href={`https://www.instagram.com/reel/${id}/`} target="_blank" rel="noopener noreferrer"
@@ -28,7 +28,7 @@ export function Stories({ video }) {
               <img src={`/stories/${id}.jpg`} width="360" height="640" alt="" loading="lazy" />
               <i className="film-play" aria-hidden="true" />
             </span>
-            <span>{title}</span>
+            <span data-paper-copy>{title}</span>
           </a>
         </li>)}
       </ul>

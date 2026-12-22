@@ -9,7 +9,7 @@ import { IconFacebook, IconInstagram, IconOntopo } from './SocialIcons.jsx';
 import './HomePage.css';
 
 export function HomePage() {
-  const { data, loading } = useHomePageData();
+  const { data, loading, alternate } = useHomePageData();
   if (loading) return null;
   const { origin = {}, joz = {}, visit = {}, fundraising = {}, join = {}, timeline = {}, images = {} } = data ?? {};
 
@@ -54,7 +54,10 @@ export function HomePage() {
       <section className="hp-section hp-join">
         <div className="hp-block">
           <h2 className="hp-heading">{join.heading}</h2>
-          <p className="hp-body" data-voice-copy>{join.subtext}</p>
+          <div className="hp-join-copy">
+            <p className="hp-body" data-voice-copy>{join.subtext}</p>
+            <p className="hp-body" aria-hidden="true">{alternate?.join?.subtext}</p>
+          </div>
           <Link to="/join-team" className="hp-cta"><span className="art-button-label" data-voice-copy>{join.ctaLabel}</span></Link>
         </div>
         {images.crew && <div className="hp-origin-media"><HomeCarousel images={[images.crew]} altPrefix="צוות ג׳וז ולוז" /></div>}

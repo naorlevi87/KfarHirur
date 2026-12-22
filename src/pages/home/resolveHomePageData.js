@@ -22,5 +22,6 @@ export function useHomePageData() {
 
   const loading = state.forLocale !== locale;
   const data    = loading ? null : buildDbOverlay(state.rows, mode);
-  return { data, loading };
+  const alternate = loading ? null : buildDbOverlay(state.rows, mode === 'naor' ? 'shay' : 'naor');
+  return { data, loading, alternate };
 }

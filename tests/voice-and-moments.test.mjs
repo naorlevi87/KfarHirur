@@ -122,3 +122,16 @@ test('one published story supports two palettes without duplicate copy or a prev
   raw.timeline_item_blocks[1].visibility = 'naor_only';
   assert.equal(resolveTimelineItem(raw, 'shay').blocks.length, 4);
 });
+
+test('ink on different parts of a title follows the local mask and reverses smoothly', async () => {
+  const { inkLevel } = await import('../src/app/PaperInk.js');
+  const frames = Array.from({length: 101}, (_, n) => n/100);
+  const f = frames.map(t => inkLevel(.5,t,.18,'naor'));
+  const reverse = frames.map(t => inkLevel(.5,t,.18,'shay'));
+  assert.equal(f[0], 0);
+  assert.ok(f.at(-1)>0);
+  assert.deepEqual(f, reverse.reverse());
+  assert.ok(new Set(f).size>10);
+  assert.ok(f.every((level,i) => !i || level >= f[i-1]));
+  assert.ok(inkLevel(.25,.5,.18,'naor')>inkLevel(.75,.5,.18,'naor'));
+});

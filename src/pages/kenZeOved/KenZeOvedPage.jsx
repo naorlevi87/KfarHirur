@@ -78,7 +78,9 @@ export function KenZeOvedPage() {
     ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}&picture=${encodeURIComponent(share.facebookMedia)}`
     : `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}`;
 
-  const introductions = [hero, alternate.hero ?? {}];
+  const sameIntro = hero.body === alternate.hero?.body;
+  const sameStory = longText.body === alternate.longText?.body;
+  const introductions = sameIntro ? [hero] : [hero, alternate.hero ?? {}];
   const longParagraphs = (getText(longText, 'body') || '').split('\n\n').filter(Boolean);
 
   return (
@@ -102,7 +104,7 @@ export function KenZeOvedPage() {
             {introductions.map((intro, index) => (
               <div key={index} aria-hidden={index ? true : undefined}>
                 {(getText(intro, 'body') || '').split('\n\n').filter(Boolean).map((p, i) => (
-                  <p key={i} className="kig-heroP" data-voice-copy>{renderLines(p)}</p>
+                  <p key={i} className="kig-heroP" data-paper-copy={sameIntro || undefined} data-voice-copy={!sameIntro || undefined}>{renderLines(p)}</p>
                 ))}
               </div>
             ))}
@@ -141,9 +143,10 @@ export function KenZeOvedPage() {
         </motion.section>
 
         {/* Block 4 — Long emotional text */}
-        <motion.section className="kig-longText" data-voice-reading variants={blockVariants}>
+        <motion.section className="kig-longText" data-voice-reading={!sameStory || undefined} variants={blockVariants}>
+          {longText.heading && <h2 className="kig-heading">{longText.heading}</h2>}
           {longParagraphs.map((p, i) => (
-            <p key={i} className="kig-longP" data-voice-copy>{renderLines(p)}</p>
+            <p key={i} className="kig-longP" data-paper-copy={sameStory || undefined} data-voice-copy={!sameStory || undefined}>{renderLines(p)}</p>
           ))}
         </motion.section>
 
@@ -187,8 +190,9 @@ export function KenZeOvedPage() {
           aria-labelledby="kig-shareHeading"
         >
           <div className="kig-share-card">
-            <h2 id="kig-shareHeading" className="kig-shareHeading" data-voice-copy>
-              {getText(share, 'heading')}
+            <h2 id="kig-shareHeading" className="kig-shareHeading">
+              <span data-voice-copy>{getText(share, 'heading')}</span>
+              <span aria-hidden="true">{alternate.share?.heading}</span>
             </h2>
             <div className="kig-shareActions">
 
