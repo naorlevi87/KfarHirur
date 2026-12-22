@@ -3,8 +3,6 @@
 // All copy from useKenZeOvedPageData. Motion via staggered section entries.
 // Financial transparency section is hidden pending content — set SHOW_TRANSPARENCY = true to re-enable.
 
-import { DANA_SLUG } from '../../features/timeline/publishedMoment.js';
-import { MomentLink } from '../../features/timeline/MomentLink.jsx';
 import { useFundraisingTotal } from '../../data/fundraising/useFundraisingTotal.js';
 import { Fragment, useCallback, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
@@ -180,8 +178,6 @@ export function KenZeOvedPage() {
             ariaLabel={getText(cta, 'donateAriaLabel')}
           />
         </motion.section>
-
-        <MomentLink slug={DANA_SLUG} campaign />
 
         {/* Block 8 — Share (always last) */}
         <motion.section

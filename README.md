@@ -20,8 +20,8 @@ were experiments. They contain snapshots, sample events and unpublished copy.
    total and payment link without submitting payments.
 
 Published content changes are live in both environments. Keep the visibility
-filters on items and blocks. The links on the home and fundraising pages
-resolve the same published moment as the map, including its photos and sign.
+filters on items and blocks. The Dana story belongs only on the timeline.
+The home page links to the map without featuring a particular moment.
 No edits to a mock site or copied content fixtures are needed.
 
 # React + Vite
